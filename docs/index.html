@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Space Data Centre Explorer</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+  <script src="defaults.js"></script>
+  <script src="model.js"></script>
+</head>
+<body>
+  <aside id="settings">
+    <header>
+      <h1>Space Data Centre Explorer</h1>
+      <p class="hint">Open a folder, then a parameter, to set it to a fixed value or a range to sample from. Each Monte Carlo sample draws every ranged parameter at random.</p>
+      <button id="reset" type="button">Reset to defaults</button>
+    </header>
+    <div id="parameters"></div>
+    <section id="view-list">
+      <h2>Preset views</h2>
+      <ul id="presets"></ul>
+      <h2>Saved views</h2>
+      <ul id="saved"></ul>
+    </section>
+  </aside>
+
+  <main>
+    <nav class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="explorer" aria-selected="true">Explorer</button>
+      <button type="button" role="tab" data-tab="model" aria-selected="false">Model equations</button>
+    </nav>
+    <div id="tab-explorer" class="tab">
+    <section id="axes">
+      <div class="axis" data-axis="x">
+        <label for="axis-x">X axis</label>
+        <select id="axis-x"></select>
+        <label class="log"><input type="checkbox" id="log-x"> log</label>
+      </div>
+      <div class="axis" data-axis="y">
+        <label for="axis-y">Y axis</label>
+        <select id="axis-y"></select>
+        <label class="log"><input type="checkbox" id="log-y"> log</label>
+      </div>
+      <div class="axis" data-axis="z">
+        <label for="axis-z">Z axis</label>
+        <select id="axis-z"></select>
+        <label class="log"><input type="checkbox" id="log-z"> log</label>
+      </div>
+      <div class="axis" data-axis="c">
+        <label for="axis-c">Colour</label>
+        <select id="axis-c"></select>
+        <label class="log"><input type="checkbox" id="log-c"> log</label>
+      </div>
+      <div class="axis points">
+        <label for="max-points">Samples</label>
+        <span class="select-row">
+          <input id="max-points" type="number" min="100" step="1000" value="20000">
+          <button id="resample" type="button" title="Draw a new set of random samples (new seed)">Resample</button>
+        </span>
+      </div>
+    </section>
+    <p id="status" role="status"></p>
+    <div id="plot"></div>
+    <section id="views">
+      <p class="hint">Click a point to see its full configuration and what drives its GPU-hour cost.</p>
+      <div class="view-row actions">
+        <button id="analyse-cheapest" type="button" class="primary">Analyse cheapest GPU-hour</button>
+        <button id="save-view" type="button">Save current view</button>
+        <button id="download-view" type="button">Download settings (.json)</button>
+        <label class="file-button">Load settings…<input id="load-view" type="file" accept=".json,application/json" hidden></label>
+        <button id="export-points" type="button">Export points (.csv)</button>
+      </div>
+    </section>
+    </div>
+    <div id="tab-model" class="tab" hidden>
+      <article class="doc">
+        <h1>The mathematical model</h1>
+        <p>Every Monte Carlo sample is one spacecraft design. Each equation below is evaluated once per sample, in this order. The right-hand column gives the variable name in the code (<code>ai_data_centres.py</code> and <code>docs/model.js</code>, which are kept identical). Results are normalised per GW of compute so that space and ground can be compared directly.</p>
+        <p class="doc-note">Orbit assumption: dawn-dusk sun-synchronous orbit at about 600 km, in permanent sunlight. Solar panels face the sun; radiators are held edge-on to the sun, so they receive no direct sunlight but each face sees part of the Earth.</p>
+
+        <h2>1. Sampling</h2>
+        <table class="eq">
+          <tr><td>\[x = a + u\,(b - a)\]</td><td>Linear range: uniform between min \(a\) and max \(b\), with \(u\) a random number in \([0, 1)\).</td><td><code>Range_(a, b)</code></td></tr>
+          <tr><td>\[x = \exp\!\big(\ln a + u\,(\ln b - \ln a)\big)\]</td><td>Log range: uniform in \(\ln x\), so each factor of 10 gets equal weight. Used for quantities spanning orders of magnitude.</td><td><code>Range_(a, b, 'log')</code></td></tr>
+          <tr><td>\[x = x_0\]</td><td>Fixed: discrete quantities (e.g. 72 GPUs per rack) take one value.</td><td><code>Fixed_(x0)</code></td></tr>
+        </table>
+
+        <h2>2. Solar panels</h2>
+        <table class="eq">
+          <tr><td>\[q_s = \eta\, S\]</td><td>Electrical power per m² at beginning of life (BOL): efficiency × solar flux.</td><td><code>power_solar_per_m2_</code></td></tr>
+          <tr><td>\[P_s = q_s A_s\]</td><td>Solar array output at BOL, for area \(A_s\).</td><td><code>power_solar_</code></td></tr>
+          <tr><td>\[M_s = \mu_s A_s, \qquad \frac{P_s}{M_s} = \frac{q_s}{\mu_s}\]</td><td>Array mass from areal mass \(\mu_s\), and specific power.</td><td><code>mass_solar_</code>, <code>power_solar_per_kg_</code></td></tr>
+          <tr><td>\[f_\text{EOL} = (1-\delta)^{T}, \qquad P_{s,\text{EOL}} = f_\text{EOL}\,P_s\]</td><td>Output left at end of life (EOL) after degrading by \(\delta\) per year for lifetime \(T\).</td><td><code>factor_solar_EOL_</code>, <code>power_solar_EOL_</code></td></tr>
+        </table>
+
+        <h2>3. Radiator heat balance (per m²)</h2>
+        <table class="eq">
+          <tr><td>\[T_r = T_{r,^\circ\text{C}} + 273.15\]</td><td>Radiator temperature in kelvin.</td><td><code>temp_radiator_K_</code></td></tr>
+          <tr><td>\[q_\text{emit} = n\,\varepsilon\,\sigma\,T_r^4\]</td><td>Heat radiated by \(n\) faces with emissivity \(\varepsilon\) (Stefan–Boltzmann, \(\sigma = 5.67\times10^{-8}\) W m⁻² K⁻⁴).</td><td><code>power_radiator_emitted_per_m2_</code></td></tr>
+          <tr><td>\[q_\text{IR} = n\,F\,\varepsilon\,E_\text{IR}\]</td><td>Earth infrared absorbed. \(F\) is each face's view factor to the Earth; infrared absorptivity equals emissivity.</td><td><code>power_radiator_earth_IR_per_m2_</code></td></tr>
+          <tr><td>\[q_\text{alb} = n\,F\,\alpha\,a\,k\,S\]</td><td>Reflected sunlight absorbed: coating absorptivity \(\alpha\), Earth albedo \(a\), and terminator factor \(k\) (the ground below a dawn-dusk orbit is only partly lit).</td><td><code>power_radiator_albedo_per_m2_</code></td></tr>
+          <tr><td>\[q_r = q_\text{emit} - q_\text{IR} - q_\text{alb}\]</td><td>Net heat rejected per m² of radiator. If \(q_r \le 0\) the radiator cannot work and the sample is invalid (NaN).</td><td><code>power_radiator_per_m2_</code></td></tr>
+        </table>
+
+        <h2>4. Cooling loop</h2>
+        <table class="eq">
+          <tr><td>\[T_c = T_\text{rack} - \Delta T, \qquad T_h = T_r + \Delta T\]</td><td>The loop collects heat \(\Delta T\) below the rack coolant supply temperature and must deliver it \(\Delta T\) above the radiator temperature (one heat exchanger at each end).</td><td><code>temp_cold_side_K_</code>, <code>temp_hot_side_K_</code></td></tr>
+          <tr><td>\[\Delta T_\text{lift} = \max(T_h - T_c,\, 0)\]</td><td>How far a heat pump must raise the temperature. Zero if the radiator is cold enough to work passively.</td><td><code>temp_lift_K_</code></td></tr>
+          <tr><td>\[f_\text{hp} = \frac{\Delta T_\text{lift}}{T_c\,\eta_C}\]</td><td>Heat-pump work per unit of heat moved: the Carnot limit \(\Delta T/T_c\) divided by the achieved fraction of Carnot \(\eta_C\).</td><td><code>fraction_heat_pump_power_</code></td></tr>
+          <tr><td>\[f_\text{cool} = f_\text{pump} + f_\text{hp}\]</td><td>Total cooling power per watt of compute: fluid pumping plus heat pump.</td><td><code>fraction_cooling_power_</code></td></tr>
+        </table>
+
+        <h2>5. Power budget and racks</h2>
+        <table class="eq">
+          <tr><td>\[P_\text{avail} = \frac{\max(P_s - P_\text{oh},\, 0)}{1 + f_\text{cool}}\]</td><td>Power left for compute after the fixed overhead \(P_\text{oh}\) and the cooling loop. Solar power sets the size of the spacecraft.</td><td><code>power_available_</code></td></tr>
+          <tr><td>\[N = \left\lfloor \frac{P_\text{avail}}{P_\text{rack}} \right\rfloor, \qquad P_c = N\,P_\text{rack}\]</td><td>Whole racks installed, and the compute power at BOL. Every per-GW result is divided by \(P_c\).</td><td><code>number_racks_</code>, <code>power_compute_</code></td></tr>
+          <tr><td>\[P_{c,\text{EOL}} = \min\!\left(P_c,\ \frac{\max(P_{s,\text{EOL}} - P_\text{oh},0)}{1+f_\text{cool}}\right)\]</td><td>Compute still powered at end of life; racks are throttled if the degraded array cannot run them all.</td><td><code>power_compute_EOL_</code></td></tr>
+          <tr><td>\[P_\text{cool} = f_\text{cool}\,P_c\]</td><td>Cooling-loop power at BOL.</td><td><code>power_cooling_</code></td></tr>
+          <tr><td>\[M_c = N m_\text{rack}, \quad V_c = N\,h\,w\,d, \quad C_c = N c_\text{rack}\]</td><td>Total rack mass, volume and cost. GPU and CPU memory scale with \(N\) in the same way.</td><td><code>mass_compute_</code>, <code>volume_compute_</code>, <code>cost_compute_</code></td></tr>
+        </table>
+
+        <h2>6. Radiator sizing</h2>
+        <table class="eq">
+          <tr><td>\[Q = P_c + P_\text{cool} + P_\text{oh}\]</td><td>Heat to reject at BOL. All electrical power ends up as heat, and it only falls as the array degrades, so radiators sized for BOL are enough for the whole life.</td><td><code>power_heat_</code></td></tr>
+          <tr><td>\[A_r = \frac{m_r\,Q}{q_r}\]</td><td>Radiator area: just enough to reject \(Q\), times a design margin \(m_r \ge 1\).</td><td><code>area_radiator_</code></td></tr>
+          <tr><td>\[M_r = \mu_r A_r, \qquad P_r = q_r A_r\]</td><td>Radiator mass and net heat-rejection capacity.</td><td><code>mass_radiator_</code>, <code>power_radiator_</code></td></tr>
+        </table>
+
+        <h2>7. Spacecraft mass</h2>
+        <table class="eq">
+          <tr><td>\[M_p = M_s + M_r + M_c\]</td><td>Solar + radiator + compute mass.</td><td><code>mass_payload_systems_</code></td></tr>
+          <tr><td>\[M_\text{st} = \phi\,M_p\]</td><td>Structure, wiring, plumbing and power electronics, as a fraction \(\phi\) of the above.</td><td><code>mass_structure_</code></td></tr>
+          <tr><td>\[M_\text{sc} = M_p + M_\text{st} + M_\text{bus}\]</td><td>Total spacecraft mass, including a fixed bus (avionics, attitude control, propulsion, comms).</td><td><code>mass_spacecraft_</code></td></tr>
+        </table>
+
+        <h2>8. Launch</h2>
+        <table class="eq">
+          <tr><td>\[N_\text{fair} = \left\lfloor \frac{p\,\pi D^2 L / 4}{h\,w\,d} \right\rfloor\]</td><td>Racks that fit in the payload bay by volume, with packing fraction \(p\). Solar panels and radiators are assumed to fold away.</td><td><code>racks_per_fairing_</code></td></tr>
+          <tr><td>\[n = \min\!\left(\left\lfloor \frac{M_\text{launch}}{M_\text{sc}} \right\rfloor,\ \left\lfloor \frac{N_\text{fair}}{N} \right\rfloor\right)\]</td><td>Spacecraft per launch: the tighter of the mass and volume limits. Zero means the spacecraft does not fit on one launch (invalid).</td><td><code>spacecraft_per_launch_</code></td></tr>
+          <tr><td>\[C_\text{launch} = \frac{\text{launch price}}{n}\]</td><td>One spacecraft's share of a launch.</td><td><code>cost_launch_</code></td></tr>
+          <tr><td>\[\text{launches per GW} = \frac{10^9}{n\,P_c}\]</td><td>Launches needed per GW of compute, and launch cost per GW = launches per GW × launch price.</td><td><code>launches_per_GW_</code>, <code>launch_cost_per_GW_</code></td></tr>
+        </table>
+
+        <h2>9. Capital cost (space)</h2>
+        <table class="eq">
+          <tr><td>\[C_s = c_s A_s, \quad C_r = c_r A_r, \quad C_\text{st} = c_\text{st} M_\text{st}, \quad C_\text{bus} = c_\text{bus} M_\text{bus}\]</td><td>Component costs from unit costs ($/m² for solar and radiators, $/kg for structure and bus).</td><td><code>cost_solar_</code>, <code>cost_radiator_</code>, <code>cost_structure_</code>, <code>cost_bus_</code></td></tr>
+          <tr><td>\[C_\text{sc} = C_s + C_r + C_\text{st} + C_\text{bus} + C_c\]</td><td>Total spacecraft cost, racks included.</td><td><code>cost_spacecraft_</code></td></tr>
+          <tr><td>\[C_\text{ins} = r\,(C_\text{sc} + C_\text{launch})\]</td><td>Insurance: one premium at launch, rate \(r\), covering the spacecraft and its launch.</td><td><code>cost_insurance_</code></td></tr>
+          <tr><td>\[K_\text{space} = \frac{C_\text{sc} + C_\text{launch} + C_\text{ins}}{P_c} \times 10^9\]</td><td>Upfront (capital) cost per GW of compute. Each component's cost per GW is defined the same way.</td><td><code>capex_space_per_GW_</code></td></tr>
+        </table>
+
+        <h2>10. Ground data centre (comparison)</h2>
+        <table class="eq">
+          <tr><td>\[K_\text{ground} = \frac{10^9}{P_\text{rack}}\,c_\text{rack} + C_\text{fac}\]</td><td>The same racks per GW, plus the facility (building, grid connection, cooling plant).</td><td><code>capex_ground_per_GW_</code></td></tr>
+          <tr><td>\[E = 10^6\ \text{kW} \times 8760\ \text{h} \times \text{PUE} \times c_e\]</td><td>Electricity bill per GW-year at power usage effectiveness PUE and price \(c_e\).</td><td><code>cost_electricity_ground_per_GW_year_</code></td></tr>
+        </table>
+
+        <h2>11. Year-by-year cash flows (per GW)</h2>
+        <p>Calculated for each year \(t = 0, 1, \dots, \lceil T \rceil - 1\), separately for space and for ground.</p>
+        <table class="eq">
+          <tr><td>\[a_t = \min(1,\ T - t)\]</td><td>Fraction of year \(t\) in service: 1 for full years, partial for the last one.</td><td></td></tr>
+          <tr><td>\[H = \frac{10^9}{P_\text{rack}}\; G \times 8760 \times u\]</td><td>GPU-hours sold per GW-year with all GPUs running: racks per GW × GPUs per rack \(G\) × hours × utilisation \(u\).</td><td></td></tr>
+          <tr><td>\[\rho_t^\text{space} = \min\!\left(\frac{P_\text{avail}(t)}{P_c},\,1\right)(1-\lambda)^t, \qquad \rho_t^\text{ground} = 1\]</td><td>Fraction of compute still running. In space it falls through solar degradation (with \(P_\text{avail}(t)\) using \(P_s(1-\delta)^t\)) and unrepaired GPU failures at rate \(\lambda\). Ground GPUs are replaced.</td><td></td></tr>
+          <tr><td>\[h_t = H\,\rho_t\,a_t, \qquad p_t = p_1 (1-d)^t\]</td><td>GPU-hours sold in year \(t\), and the market price, falling by \(d\) a year from \(p_1\).</td><td></td></tr>
+          <tr><td>\[o_t = O\,a_t \;\;(\text{space}), \qquad o_t = (O + E)\,a_t \;\;(\text{ground})\]</td><td>Running costs: operations \(O\) for both, plus electricity on the ground.</td><td></td></tr>
+          <tr><td>\[\pi_t = h_t\,p_t - o_t, \qquad D_t = (1+i)^{-(t+1)}\]</td><td>Net cash in year \(t\), and the discount factor at rate \(i\).</td><td></td></tr>
+        </table>
+
+        <h2>12. Lifetime results (space and ground)</h2>
+        <table class="eq">
+          <tr><td>\[\text{TCO} = K + \sum_t o_t\]</td><td>Total cost of ownership per GW: upfront cost + all running costs (undiscounted).</td><td><code>TCO_space_per_GW_</code></td></tr>
+          <tr><td>\[c_\text{GPUh} = \frac{\text{TCO}}{\sum_t h_t}\]</td><td><strong>Average cost per GPU-hour</strong>, the main target: lifetime cost spread over lifetime GPU-hours.</td><td><code>cost_per_GPU_hour_space_</code></td></tr>
+          <tr><td>\[\text{NPV} = \sum_t \pi_t D_t - K\]</td><td>Net present value per GW. Positive means a better return than the discount rate.</td><td><code>NPV_space_per_GW_</code></td></tr>
+          <tr><td>\[\text{ROI} = \frac{\sum_t h_t p_t}{\text{TCO}}\]</td><td>Lifetime revenue / total cost of ownership.</td><td><code>ROI_space_</code></td></tr>
+          <tr><td>\[\sum_{t' \le t} \pi_{t'} \ge K\]</td><td>Payback time: the first year in which cumulative (undiscounted) net cash covers the upfront cost, interpolated linearly within that year. Blank if never.</td><td><code>payback_space_years_</code></td></tr>
+          <tr><td>\[p^* = \frac{K + \sum_t o_t D_t}{\sum_t h_t (1-d)^t D_t}\]</td><td>Break-even year-1 price: NPV is linear in price, so this is the price (falling at the market rate) at which NPV = 0.</td><td><code>price_breakeven_GPU_hour_space_</code></td></tr>
+          <tr><td>\[p_\text{customer} = \frac{p^*}{1 - m}\]</td><td>Customer price with profit margin \(m\).</td><td><code>price_customer_GPU_hour_space_</code></td></tr>
+        </table>
+
+        <h2>13. Where the GPU-hour cost comes from</h2>
+        <table class="eq">
+          <tr><td>\[c_\text{GPUh}^{X} = \frac{K^X}{\sum_t h_t}, \qquad c_\text{GPUh}^\text{ops} = \frac{\sum_t o_t}{\sum_t h_t}\]</td><td>Each component's cost per GW (\(K^X\) for compute, solar, radiators, structure, bus, launch, insurance) divided by lifetime GPU-hours. The parts add up exactly to \(c_\text{GPUh}\). On the ground the parts are compute, facility, electricity and operations.</td><td><code>cost_per_GPU_hour_solar_space_</code>, …</td></tr>
+        </table>
+
+        <h2>14. Space versus ground</h2>
+        <table class="eq">
+          <tr><td>\[\frac{c_\text{GPUh}^\text{space}}{c_\text{GPUh}^\text{ground}}, \qquad \frac{p^{*\,\text{space}}}{p^{*\,\text{ground}}}\]</td><td>Below 1 means space is cheaper. Shared inputs (rack price, utilisation, GPU-hour price, discount rate, lifetime) are the same for both within each sample, so the comparison is like-for-like.</td><td><code>cost_per_GPU_hour_ratio_</code>, <code>price_breakeven_ratio_</code></td></tr>
+          <tr><td>\[\text{NPV}^\text{space} - \text{NPV}^\text{ground}\]</td><td>Positive means space is the better investment.</td><td><code>NPV_advantage_space_per_GW_</code></td></tr>
+        </table>
+
+        <h2>Main simplifications</h2>
+        <ul>
+          <li>No eclipse: a dawn-dusk orbit is assumed to be in sunlight all the time.</li>
+          <li>Upfront costs are all paid at year 0; build time is not modelled. No residual value at end of life.</li>
+          <li>Insurance is a single premium at launch; no yearly in-orbit insurance.</li>
+          <li>The heat pump takes heat at the coolant supply temperature, which is slightly pessimistic.</li>
+          <li>The heat pump's own mass is covered by the structure fraction.</li>
+          <li>Spacecraft that are too heavy for one launch are invalid rather than split across launches.</li>
+        </ul>
+      </article>
+    </div>
+    <footer class="credit">Authored by Daniel MacSwayne – PhD Student</footer>
+  </main>
+
+  <aside id="details" hidden>
+    <header>
+      <h2>Selected configuration</h2>
+      <button id="details-close" type="button" title="Close">×</button>
+    </header>
+    <p class="hint">Inputs are listed first in each folder; plotted variables are highlighted.</p>
+    <div id="details-body"></div>
+  </aside>
+
+  <script src="app.js"></script>
+</body>
+</html>

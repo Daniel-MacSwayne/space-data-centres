@@ -1,0 +1,7 @@
+#!/bin/sh
+# Keep the web viewer in sync with the Python model before every commit.
+# Enable once per clone with:  git config core.hooksPath .githooks
+set -e
+python3 tools/export_web_defaults.py > /dev/null
+git add docs/defaults.js
+python3 tools/check_web_model.py
