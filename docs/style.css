@@ -413,3 +413,72 @@ table.eq .katex-display > .katex { text-align: left; }
 main { height: 100vh; overflow: hidden; }
 
 .credit { flex: none; color: var(--muted); font-size: 12px; text-align: right; padding: 6px 0 2px; }
+
+/* ================= Phones and small screens ================= */
+.mobile-only { display: none; }
+
+@media (max-width: 800px) {
+  .mobile-only { display: revert; }
+  .mobile-only[hidden] { display: none; }
+
+  body { display: block; height: auto; overflow: auto; }
+  main { height: auto; overflow: visible; padding: 8px 10px; }
+
+  .mobile-bar {
+    display: flex; align-items: center; gap: 10px;
+    position: sticky; top: 0; z-index: 5;
+    background: var(--bg); padding: 6px 0; border-bottom: 1px solid var(--border);
+  }
+  .mobile-bar strong { font-size: 14px; }
+
+  /* Settings become a slide-in drawer */
+  #settings {
+    position: fixed; inset: 0 auto 0 0; z-index: 30;
+    width: min(92vw, 400px);
+    transform: translateX(-105%); transition: transform .2s ease;
+    box-shadow: 4px 0 20px rgba(0, 0, 0, .15);
+  }
+  #settings.open { transform: none; }
+  .settings-title { display: flex; justify-content: space-between; align-items: center; }
+  #backdrop { position: fixed; inset: 0; z-index: 25; background: rgba(0, 0, 0, .3); }
+  #view-list { max-height: 30vh; }
+
+  /* Axis controls wrap two to a row */
+  #axes { gap: 10px 12px; }
+  .axis { flex: 1 1 45%; min-width: 0; }
+  .cascade, .cascade-button { width: 100%; }
+  .select-row { width: 100%; }
+  .select-row .cascade { flex: 1; min-width: 0; }
+
+  /* Variable menus open downwards, not sideways */
+  .cascade.open > .cascade-menu {
+    position: fixed; left: 8px; right: 8px; top: 15vh;
+    max-height: 70vh; overflow-y: auto; min-width: 0;
+  }
+  .cascade-menu .cascade-menu,
+  .cascade-menu .cascade-menu.flip {
+    position: static; box-shadow: none; border: none;
+    margin: 0 0 0 12px; padding: 0; min-width: 0; max-height: none;
+  }
+  .cascade-menu.leaves { min-width: 0; max-height: none; overflow: visible; }
+  .cascade-menu li { white-space: normal; padding: 8px 10px; }
+
+  #plot { height: 62vh; min-height: 320px; flex: none; }
+  #status { font-size: 12px; }
+  .actions button, .actions .file-button { font-size: 13px; }
+
+  /* Selected configuration becomes a full-screen panel */
+  #details {
+    position: fixed; inset: 0; z-index: 40; width: auto;
+    border: none; padding: 14px;
+  }
+
+  /* Equations stack: equation, explanation, code name */
+  .doc { padding: 0 2px 30px; }
+  table.eq, table.eq tbody, table.eq tr, table.eq td { display: block; width: auto !important; }
+  table.eq tr { border-bottom: 1px solid #eef0f2; padding: 6px 0; }
+  table.eq td { border: none; padding: 2px 4px; overflow-x: auto; }
+
+  #info-popover { max-width: calc(100vw - 16px); }
+  .credit { text-align: center; }
+}

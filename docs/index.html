@@ -13,9 +13,13 @@
   <script src="model.js"></script>
 </head>
 <body>
+  <div id="backdrop" class="mobile-only" hidden></div>
   <aside id="settings">
     <header>
-      <h1>Space Data Centre Explorer</h1>
+      <div class="settings-title">
+        <h1>Space Data Centre Explorer</h1>
+        <button id="settings-close" type="button" class="mobile-only" title="Close">×</button>
+      </div>
       <p class="hint">Open a folder, then a parameter, to set it to a fixed value or a range to sample from. Each Monte Carlo sample draws every ranged parameter at random.</p>
       <button id="reset" type="button">Reset to defaults</button>
     </header>
@@ -29,6 +33,10 @@
   </aside>
 
   <main>
+    <div class="mobile-bar mobile-only">
+      <button id="settings-open" type="button">☰ Settings &amp; views</button>
+      <strong>Space Data Centre Explorer</strong>
+    </div>
     <nav class="tabs" role="tablist">
       <button type="button" role="tab" data-tab="explorer" aria-selected="true">Explorer</button>
       <button type="button" role="tab" data-tab="model" aria-selected="false">Model equations</button>

@@ -256,6 +256,8 @@
   // ------------------------------------------------------------------
 
   const AXES = ['x', 'y', 'z', 'c'];
+  const PHONE = window.matchMedia('(max-width: 800px)').matches;
+  const TOUCH = window.matchMedia('(hover: none)').matches;
   const sel = Object.fromEntries(AXES.map((a) => [a, document.getElementById(`axis-${a}`)]));
   const log = Object.fromEntries(AXES.map((a) => [a, document.getElementById(`log-${a}`)]));
   const maxPointsEl = document.getElementById('max-points');
@@ -363,6 +365,7 @@
         li.append(menu(child, false));
         // Hover opens on desktop; click toggles for touch screens
         li.addEventListener('mouseenter', () => {
+          if (TOUCH) return;                // touch screens use tap instead
           [...ul.children].forEach((x) => x !== li && x.classList.remove('open'));
           li.classList.add('open');
           flipIfNeeded(li);
@@ -1024,6 +1027,22 @@
   });
 
   // ------------------------------------------------------------------
+
+  // ---- Phones: settings drawer ----
+  const settingsEl = document.getElementById('settings');
+  const backdrop = document.getElementById('backdrop');
+  const openSettings = (open) => {
+    settingsEl.classList.toggle('open', open);
+    backdrop.hidden = !open;
+  };
+  document.getElementById('settings-open').addEventListener('click', () => openSettings(true));
+  document.getElementById('settings-close').addEventListener('click', () => openSettings(false));
+  backdrop.addEventListener('click', () => openSettings(false));
+  // Close the drawer after picking a view, so the plot is visible
+  document.getElementById('view-list').addEventListener('click', (e) => {
+    if (PHONE && e.target.closest('li.view > button:first-child')) openSettings(false);
+  });
+  if (PHONE) maxPointsEl.value = 5000;    // lighter default for phones
 
   // ---- Tabs: Explorer / Model equations ----
   let mathRendered = false;
