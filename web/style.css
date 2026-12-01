@@ -349,7 +349,7 @@ button.primary:hover { filter: brightness(1.1); }
   background: #fff;
   min-width: 0;
 }
-.param-form select.mode { flex: none; width: 64px; }
+.param-form select.mode { flex: none; width: 78px; }
 .param-form select.scale { flex: none; width: 46px; }
 .param-form .field { flex: 1 1 0; min-width: 0; display: flex; }
 .param-form .field input { width: 100%; }

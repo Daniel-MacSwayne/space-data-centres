@@ -8,16 +8,25 @@ import numpy as np
 from .core import safe_divide
 
 
-def average_learning_factor(count, rate):
-    """Mean of n^b over units n = 1 … count (1 for a single unit or rate 1).
+def _learning_sum(m, b):
+    """Sum of k^b for k = 1 … m (Euler–Maclaurin; exact at m = 1)."""
+    m = np.maximum(m, 1)
+    integral = (m ** (b + 1) - 1) / (b + 1)
+    return integral + (1 + m ** b) / 2 + b * (m ** (b - 1) - 1) / 12
 
-    Euler–Maclaurin approximation of the sum, exact at count = 1 and accurate
-    to well under 0.1 % for the rates used here.
+
+def average_learning_factor(count, rate, floor=0.0):
+    """Mean unit cost / first-unit cost over units 1 … count.
+
+    Unit k costs k^b of the first (b = log2 rate) but never less than `floor`.
+    Units after k* = floor^(1/b) all cost `floor`.
     """
     count = np.maximum(np.asarray(count, dtype=float), 1)
-    b = np.log2(rate)
-    integral = (count ** (b + 1) - 1) / (b + 1)
-    total = integral + (1 + count ** b) / 2 + b * (count ** (b - 1) - 1) / 12
+    b = np.asarray(np.log2(rate), dtype=float)
+    with np.errstate(divide='ignore', invalid='ignore', over='ignore'):
+        k_floor = np.where((b < 0) & (floor > 0), np.asarray(floor, float) ** (1 / b), np.inf)
+    learning_units = np.minimum(count, np.maximum(k_floor, 1))
+    total = _learning_sum(learning_units, b) + floor * np.maximum(count - learning_units, 0)
     return total / count
 
 

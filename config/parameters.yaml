@@ -9,9 +9,15 @@
 #   description  one or two sentences shown by the info button
 #   and either
 #     value: x                 a fixed value (discrete things are fixed)
+#   or a distribution, sampled for every Monte Carlo sample:
+#     range: [min, max]        uniform (the default)
+#     scale: lin | log         uniform in x, or uniform in log x (default lin)
 #   or
-#     range: [min, max]        sampled for every Monte Carlo sample
-#     scale: lin | log         uniform, or uniform in log (default lin)
+#     distribution: normal
+#     range: [mean, sd]        normal with this mean and standard deviation
+#   Optional for any sampled parameter:
+#     bounds: [min, max]       clip samples to physical limits
+#     integer: true            round samples to whole numbers
 #
 # Groups nest; the nesting is the folder structure in the interface and the
 # attribute path in the code, e.g. params.spacecraft.solar.area.
@@ -280,19 +286,24 @@ fleet:
     label: Fleet size
     unit: spacecraft
     description: Number of identical spacecraft built and launched together. Totals are for the whole fleet; learning curves make larger fleets cheaper per spacecraft.
-    range: [1, 1000]
+    range: [1, 1000000]
     scale: log
     integer: true
   manufacturing_learning_rate:
     label: Manufacturing learning rate
     unit: ''
-    description: Wright's law - each doubling of the number built cuts the unit cost of solar panels, radiators, structure and bus to this fraction (0.85 = 15 % cheaper). 1 = no learning. Racks are bought at market price.
+    description: Wright's law - each doubling of the number built cuts the unit cost of everything manufactured (solar panels, radiators, structure, bus and racks, assuming a vertically integrated supply chain) to this fraction (0.85 = 15 % cheaper). 1 = no learning.
     range: [0.80, 0.95]
   launch_learning_rate:
     label: Launch learning rate
     unit: ''
     description: Each doubling of the number of launches cuts the launch price to this fraction. 1 = no learning.
     range: [0.85, 1.0]
+  learning_floor:
+    label: Learning floor
+    unit: ''
+    description: Learning can never cut a unit's cost below this fraction of the first unit (0.5 = at most 50 % cheaper). Applies to manufacturing and launches.
+    value: 0.5
 
 operations:
   label: Operations

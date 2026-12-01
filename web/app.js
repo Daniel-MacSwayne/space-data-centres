@@ -124,29 +124,51 @@
   // Settings: every input is fixed or sampled from a range
   // ==================================================================
 
-  let params = [];      // {name, mode, value, min, max, scale}
+  // {name, mode: 'range' | 'normal' | 'fixed', value, min, max, scale, mean, sd, bounds}
+  let params = [];
   let seed = 1;
   const openKeys = new Set();
 
+  const midpoint = (p) => (p.scale === 'log' ? Math.sqrt(p.min * p.max) : (p.min + p.max) / 2);
+
   function resetParams() {
-    params = CAT.parameters.filter((p) => !p.name.startsWith('simulation.')).map((p) => (
-      'value' in p
-        ? { name: p.name, mode: 'fixed', value: p.value, min: p.value, max: p.value, scale: 'lin' }
-        : { name: p.name, mode: 'range', min: p.range[0], max: p.range[1], scale: p.scale || 'lin',
-            value: (p.scale === 'log' ? Math.sqrt(p.range[0] * p.range[1]) : (p.range[0] + p.range[1]) / 2) }));
+    params = CAT.parameters.filter((p) => !p.name.startsWith('simulation.')).map((p) => {
+      const q = { name: p.name, bounds: p.bounds, scale: p.scale || 'lin' };
+      if ('value' in p) return Object.assign(q, { mode: 'fixed', value: p.value, min: p.value, max: p.value,
+                                                  mean: p.value, sd: 0 });
+      if (p.distribution === 'normal') {
+        return Object.assign(q, { mode: 'normal', mean: p.range[0], sd: p.range[1], value: p.range[0],
+                                  min: p.range[0] - 2 * p.range[1], max: p.range[0] + 2 * p.range[1] });
+      }
+      Object.assign(q, { mode: 'range', min: p.range[0], max: p.range[1] });
+      q.value = q.mean = midpoint(q);
+      q.sd = (q.max - q.min) / 4;
+      return q;
+    });
   }
   const paramByName = (name) => params.find((p) => p.name === name);
 
   function paramError(p) {
     if (p.mode === 'fixed') return Number.isFinite(p.value) ? '' : 'Enter a value';
+    if (p.mode === 'normal') {
+      if (!(Number.isFinite(p.mean) && Number.isFinite(p.sd))) return 'Enter mean and standard deviation';
+      return p.sd < 0 ? 'Standard deviation must be ≥ 0' : '';
+    }
     if (!(Number.isFinite(p.min) && Number.isFinite(p.max))) return 'Enter min and max';
     if (p.min > p.max) return 'Min is above max';
     if (p.scale === 'log' && p.min <= 0) return 'Log scale needs min > 0';
     return '';
   }
 
-  const overrides = () => Object.fromEntries(params.map((p) => [p.name,
-    p.mode === 'fixed' ? { value: p.value } : { range: [p.min, p.max], scale: p.scale }]));
+  function override(p) {
+    if (p.mode === 'fixed') return { value: p.value };
+    const o = p.mode === 'normal'
+      ? { distribution: 'normal', range: [p.mean, p.sd] }
+      : { range: [p.min, p.max], scale: p.scale };
+    if (p.bounds) o.bounds = p.bounds;
+    return o;
+  }
+  const overrides = () => Object.fromEntries(params.map((p) => [p.name, override(p)]));
 
   function collapsible(key, summaryHTML, className) {
     const d = document.createElement('details');
@@ -159,7 +181,8 @@
     return d;
   }
 
-  const summaryText = (p) => (p.mode === 'fixed' ? `= ${fmt(p.value)}` : `${fmt(p.min)} – ${fmt(p.max)}`);
+  const summaryText = (p) => (p.mode === 'fixed' ? `= ${fmt(p.value)}`
+    : p.mode === 'normal' ? `${fmt(p.mean)} ± ${fmt(p.sd)}` : `${fmt(p.min)} – ${fmt(p.max)}`);
 
   function paramRow(p) {
     const error = paramError(p);
@@ -196,15 +219,23 @@
 
     const mode = document.createElement('select');
     mode.className = 'mode';
-    mode.title = 'Sample from a range, or keep fixed';
-    mode.add(new Option('Range', 'range'));
+    mode.title = 'Uniform: sample between min and max. Normal: mean ± standard deviation. Fixed: one value.';
+    mode.add(new Option('Uniform', 'range'));
+    mode.add(new Option('Normal', 'normal'));
     mode.add(new Option('Fixed', 'fixed'));
     mode.value = p.mode;
     mode.addEventListener('change', () => {
-      if (mode.value === 'fixed' && !paramError(p)) {
-        p.value = p.scale === 'log' ? Math.sqrt(p.min * p.max) : (p.min + p.max) / 2;
-      } else if (mode.value === 'range' && p.min === p.max) {
-        p.min = p.value; p.max = p.value;
+      // Carry the centre across when switching
+      const centre = p.mode === 'fixed' ? p.value : p.mode === 'normal' ? p.mean : midpoint(p);
+      if (mode.value === 'fixed') p.value = centre;
+      if (mode.value === 'normal') {
+        p.mean = centre;
+        if (p.mode === 'range') p.sd = (p.max - p.min) / 4;
+      }
+      if (mode.value === 'range' && p.mode !== 'range') {
+        p.min = p.mode === 'normal' ? p.mean - 2 * p.sd : p.value;
+        p.max = p.mode === 'normal' ? p.mean + 2 * p.sd : p.value;
+        if (p.scale === 'log' && p.min <= 0) p.scale = 'lin';
       }
       p.mode = mode.value;
       settingsChanged();
@@ -213,6 +244,9 @@
 
     if (p.mode === 'fixed') {
       form.append(field('Value', 'value'));
+    } else if (p.mode === 'normal') {
+      const pm = Object.assign(document.createElement('span'), { className: 'dash', textContent: '±' });
+      form.append(field('Mean', 'mean'), pm, field('SD', 'sd'));
     } else {
       const dash = Object.assign(document.createElement('span'), { className: 'dash', textContent: '–' });
       const scale = document.createElement('select');
@@ -942,7 +976,7 @@
       resetParams();
       for (const saved of view.params) {
         const p = paramByName(saved.name);
-        if (p) Object.assign(p, saved);
+        if (p) Object.assign(p, saved, { mode: saved.mode || 'range' });
       }
       renderSettings();
     }

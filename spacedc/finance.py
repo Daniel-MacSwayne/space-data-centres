@@ -136,11 +136,11 @@ class GroundBreakdown:
 
 def space_breakdown(craft, launch, capital, ledger):
     """Each part's lifetime cost / lifetime GPU-hours; parts sum to the total.
-    Hardware parts include the manufacturing learning factor."""
+    Manufactured parts (including racks) include the learning factor."""
     h = ledger.gpu_hours
     f = capital.manufacturing_factor
     return SpaceBreakdown(
-        compute=safe_divide(craft.compute.cost, h),
+        compute=safe_divide(capital.compute, h),
         solar=safe_divide(craft.solar.cost * f, h),
         thermal=safe_divide(craft.thermal.cost * f, h),
         structure=safe_divide(craft.bus.structure_cost * f, h),

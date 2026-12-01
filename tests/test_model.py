@@ -231,3 +231,20 @@ def test_every_result_has_a_label():
     r = run(n=10, seed=7)
     for name, var in r.variables.items():
         assert var['label'], name
+
+
+def test_normal_distribution():
+    r = run(n=20000, seed=10, overrides={
+        'spacecraft.solar.efficiency': {'distribution': 'normal', 'range': [0.25, 0.02],
+                                        'bounds': [0.2, 0.3]}})
+    x = r.value('spacecraft.solar.efficiency')
+    assert abs(x.mean() - 0.25) < 0.001 and abs(x.std() - 0.02) < 0.002
+    assert x.min() >= 0.2 and x.max() <= 0.3
+
+
+def test_learning_floor_caps_discount():
+    from spacedc.fleet import average_learning_factor
+    f = average_learning_factor(1e6, 0.8, 0.5)
+    assert 0.5 <= f < 0.501           # almost every unit sits on the floor
+    assert average_learning_factor(1, 0.8, 0.5) == 1
+    assert average_learning_factor(1e6, 1.0, 0.5) == 1   # no learning, no floor needed

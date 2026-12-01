@@ -83,7 +83,9 @@
 
         <h2>1. Sampling</h2>
         <table class="eq">
-          <tr><td>\[x = a + u\,(b-a) \quad\text{or}\quad x = e^{\ln a + u(\ln b - \ln a)}\]</td><td>A ranged parameter between min \(a\) and max \(b\): uniform (lin) or uniform in \(\ln x\) (log). \(u\) is random in \([0,1)\), from a stream unique to that parameter, so fixing one parameter never reshuffles the others.</td><td><code>config.sample_parameters</code></td></tr>
+          <tr><td>\[x = a + u\,(b-a) \quad\text{or}\quad x = e^{\ln a + u(\ln b - \ln a)}\]</td><td>Uniform parameter between min \(a\) and max \(b\): uniform in \(x\) (lin) or in \(\ln x\) (log). \(u\) is random in \([0,1)\).</td><td><code>config.draw</code></td></tr>
+          <tr><td>\[x = \mu + \sigma z, \quad z \sim \mathcal{N}(0,1)\]</td><td>Normal parameter with mean \(\mu\) and standard deviation \(\sigma\), optionally clipped to physical bounds.</td><td><code>config.draw</code></td></tr>
+          <tr><td colspan="3">Each parameter draws from its own random stream, so fixing or changing one parameter never reshuffles the others.</td></tr>
         </table>
 
         <h2>2. Design at month 0</h2>
@@ -100,9 +102,9 @@
         <h2>3. Launch and capital cost</h2>
         <table class="eq">
           <tr><td>\[n = \min\!\left(\left\lfloor \frac{M_\text{launch}}{M} \right\rfloor, \left\lfloor \frac{N_\text{fairing}}{N} \right\rfloor\right)\]</td><td>Spacecraft per launch: the tighter of the mass and rack-volume limits. 0 means it does not fit (invalid).</td><td><code>launch.plan_launch</code></td></tr>
-          <tr><td>\[\bar f(N, R) = \frac{1}{N}\sum_{k=1}^{N} k^{\log_2 R}\]</td><td>Learning (Wright's law): the average unit cost of \(N\) units relative to the first, at learning rate \(R\) (0.85 = 15 % cheaper per doubling). Applied to spacecraft hardware over the fleet size \(N\), and to launches over the number of launches.</td><td><code>fleet.average_learning_factor</code></td></tr>
+          <tr><td>\[\bar f(N, R) = \frac{1}{N}\sum_{k=1}^{N} k^{\log_2 R}\]</td><td>Learning (Wright's law): the average unit cost of \(N\) units relative to the first, at learning rate \(R\) (0.85 = 15 % cheaper per doubling), with each unit's factor \(k^{\log_2 R}\) floored at the learning floor (default 0.5). Applied to everything manufactured (hardware and racks, assuming a vertically integrated supply chain) over the fleet size \(N\), and to launches over the number of launches.</td><td><code>fleet.average_learning_factor</code></td></tr>
           <tr><td>\[L = \left\lceil \frac{N}{n} \right\rceil, \qquad C_\text{launch} = \frac{L \times \text{price} \times \bar f(L, R_\text{launch})}{N}\]</td><td>Whole launches for the fleet (the last may be part-empty), shared across the spacecraft.</td><td><code>fleet.launches_needed</code></td></tr>
-          <tr><td>\[K = \big(C_\text{hw}\,\bar f(N, R_\text{mfg}) + C_\text{racks} + C_\text{launch}\big)(1 + r)\]</td><td>Capital cost of an average spacecraft: hardware (solar, radiators, structure, bus) after learning, racks at market price (no learning), launch, plus insurance at rate \(r\). Fleet totals are \(N\) times this.</td><td><code>capital.space_capital</code></td></tr>
+          <tr><td>\[K = \big((C_\text{hw} + C_\text{racks})\,\bar f(N, R_\text{mfg}) + C_\text{launch}\big)(1 + r)\]</td><td>Capital cost of an average spacecraft: hardware (solar, radiators, structure, bus) and racks after learning, launch, plus insurance at rate \(r\). Fleet totals are \(N\) times this. The ground data centre buys racks at market price.</td><td><code>capital.space_capital</code></td></tr>
           <tr><td>\[K_g = C_c + c_\text{fac}\,P_c\]</td><td>The ground data centre: the same racks plus the facility (per GW of compute).</td><td><code>capital.ground_capital</code></td></tr>
         </table>
 

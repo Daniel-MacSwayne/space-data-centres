@@ -1,7 +1,11 @@
 """Load parameters from config/parameters.yaml and draw Monte Carlo samples.
 
-A parameter is a YAML mapping with either `value` (fixed) or `range` (sampled,
-with `scale: lin | log`). Every other mapping is a group. Sampled parameters
+A parameter is a YAML mapping with either `value` (fixed) or `range` (sampled).
+Sampled parameters have a distribution:
+  uniform (default)  range: [min, max], scale: lin (uniform) or log (log-uniform)
+  normal             range: [mean, standard deviation]
+Optional: `bounds: [min, max]` clips samples; `integer: true` rounds them.
+Every other mapping is a group. Sampled parameters
 become nested attribute groups, e.g. params.spacecraft.solar.area.
 """
 import copy
@@ -54,6 +58,8 @@ def to_numbers(node):
             spec['value'] = float(spec['value'])
         if 'range' in spec:
             spec['range'] = [float(x) for x in spec['range']]
+        if 'bounds' in spec:
+            spec['bounds'] = [float(x) for x in spec['bounds']]
     return node
 
 
@@ -81,7 +87,7 @@ def apply_overrides(config, overrides):
         node = config
         for key in name.split('.'):
             node = node[key]
-        for key in ('value', 'range', 'scale'):
+        for key in ('value', 'range', 'scale', 'distribution', 'bounds'):
             node.pop(key, None)
         node.update(spec)
     return to_numbers(config)
@@ -89,6 +95,13 @@ def apply_overrides(config, overrides):
 
 def validate(spec, name):
     if 'value' in spec:
+        return
+    distribution = spec.get('distribution', 'uniform')
+    if distribution not in ('uniform', 'normal'):
+        raise ValueError(f'{name}: distribution must be uniform or normal')
+    if distribution == 'normal':
+        if spec['range'][1] < 0:
+            raise ValueError(f'{name}: standard deviation must be ≥ 0')
         return
     lo, hi = spec['range']
     scale = spec.get('scale', 'lin')
@@ -106,19 +119,28 @@ def uniforms(name, seed, n):
     Each parameter's stream depends only on the seed and its name, so fixing,
     changing or adding another parameter never changes this one's samples.
     """
-    return np.random.default_rng([seed, zlib.crc32(name.encode())]).random(n)
+    return stream(name, seed).random(n)
+
+
+def stream(name, seed):
+    """The random number generator for one parameter."""
+    return np.random.default_rng([seed, zlib.crc32(name.encode())])
 
 
 def draw(spec, name, seed, n):
-    """Fixed value, or n samples uniform in x (lin) or in log x (log)."""
+    """Fixed value, or n samples: uniform in x (lin), uniform in log x (log),
+    or normal with the given mean and standard deviation."""
     if 'value' in spec:
         return float(spec['value'])
-    lo, hi = (float(x) for x in spec['range'])
-    u = uniforms(name, seed, n)
-    if spec.get('scale', 'lin') == 'log':
-        x = np.exp(np.log(lo) + u * (np.log(hi) - np.log(lo)))
+    a, b = (float(x) for x in spec['range'])
+    if spec.get('distribution', 'uniform') == 'normal':
+        x = a + b * stream(name, seed).standard_normal(n)
+    elif spec.get('scale', 'lin') == 'log':
+        x = np.exp(np.log(a) + uniforms(name, seed, n) * (np.log(b) - np.log(a)))
     else:
-        x = lo + u * (hi - lo)
+        x = a + uniforms(name, seed, n) * (b - a)
+    if 'bounds' in spec:
+        x = np.clip(x, *spec['bounds'])
     return np.round(x) if spec.get('integer') else x
 
 

@@ -17,7 +17,8 @@ class SpaceCapital:
                                 'Average launch price / first launch price.', basis='intensive')
     hardware: object = out('Spacecraft hardware cost (with learning)', '$',
                            'Solar + radiators + structure + bus, after learning.')
-    compute: object = out('Rack cost', '$', 'Racks at market price (no learning).')
+    compute: object = out('Rack cost (with learning)', '$',
+                          'Racks after learning (vertically integrated supply chain).')
     launch: object = out('Launch cost', '$',
                          "Spacecraft's share of the fleet's launches, after learning.")
     insurance: object = out('Insurance cost', '$',
@@ -36,18 +37,20 @@ class GroundCapital:
 def space_capital(craft, launch, p):
     """Capital cost of one spacecraft, averaged over the fleet."""
     size = p.fleet.size
-    manufacturing = average_learning_factor(size, p.fleet.manufacturing_learning_rate)
+    floor = p.fleet.learning_floor
+    manufacturing = average_learning_factor(size, p.fleet.manufacturing_learning_rate, floor)
     n_launches = launches_needed(size, launch.spacecraft_per_launch)
     launch_factor = np.where(np.isfinite(n_launches),
                              average_learning_factor(np.nan_to_num(n_launches, posinf=1),
-                                                     p.fleet.launch_learning_rate), np.nan)
+                                                     p.fleet.launch_learning_rate, floor), np.nan)
     hardware = craft.totals.hardware_cost * manufacturing
+    racks = craft.compute.cost * manufacturing
     launch_cost = safe_divide(n_launches * p.launch.price * launch_factor, size)
-    insured = hardware + craft.compute.cost + launch_cost
+    insured = hardware + racks + launch_cost
     insurance = p.launch.insurance_rate * insured
     return SpaceCapital(manufacturing_factor=manufacturing, launches=n_launches,
                         launch_factor=launch_factor, hardware=hardware,
-                        compute=craft.compute.cost, launch=launch_cost,
+                        compute=racks, launch=launch_cost,
                         insurance=insurance, total=insured + insurance)
 
 
