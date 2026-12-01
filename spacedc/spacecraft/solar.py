@@ -14,15 +14,15 @@ class Solar:
     cost: object = out('Solar panel cost', '$', 'Cost per m² × area.')
 
 
-def design(p, environment):
-    """p: params.spacecraft.solar"""
+def design(p, environment, costs):
+    """p: params.spacecraft.solar; costs: params.economics.unit_costs"""
     power_per_m2 = p.efficiency * environment.solar_flux
     return Solar(
         power_per_m2=power_per_m2,
         power=power_per_m2 * p.area,
         mass=p.mass_per_m2 * p.area,
         power_per_kg=power_per_m2 / p.mass_per_m2,
-        cost=p.cost_per_m2 * p.area,
+        cost=costs.solar_per_m2 * p.area,
     )
 
 

@@ -565,3 +565,5 @@ button.wide { width: 100%; margin-bottom: 6px; }
 .cascade-menu::-webkit-scrollbar-track { background: #eef0f2; }
 .cascade-menu::-webkit-scrollbar-thumb { background: #9aa5b1; border-radius: 5px; }
 .cascade-menu.leaves { max-height: none; }
+
+details.folder.advanced > summary { color: var(--muted); font-weight: 600; font-style: italic; }

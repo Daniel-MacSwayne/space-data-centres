@@ -11,11 +11,12 @@ from . import bus, compute, solar, thermal
 class Totals:
     mass: object = out('Total spacecraft mass', 'kg',
                        'Solar + radiators + compute + structure + bus.')
-    hardware_cost: object = out('Initial spacecraft cost excluding racks', '$',
-                                'Solar + radiators + structure + bus, before fleet learning.')
-    cost: object = out('Initial total spacecraft cost', '$',
-                       'Hardware + racks before fleet learning, launch and insurance. '
-                       'See capital cost for the fleet average.')
+    hardware_cost: object = out('Initial Spacecraft Cost, excluding racks', '$',
+                                'Cost to produce the first spacecraft without its racks: solar + '
+                                'radiators + structure + bus, before scale efficiency.')
+    cost: object = out('Initial Spacecraft Cost', '$',
+                       'Cost to produce the first spacecraft: hardware + racks, before launch, '
+                       'insurance and scale efficiency.')
 
 
 @result
@@ -30,11 +31,12 @@ class Spacecraft:
 def design_spacecraft(p):
     """p: the full parameter tree."""
     sc = p.spacecraft
-    solar_ = solar.design(sc.solar, p.environment)
+    costs = p.economics.unit_costs
+    solar_ = solar.design(sc.solar, p.environment, costs)
     cooling = thermal.cooling_loop(sc.thermal, sc.compute)
-    compute_ = compute.size_racks(solar_.power, cooling, sc.compute, sc.bus.overhead_power)
-    thermal_ = thermal.design(cooling, compute_.heat_load, sc.thermal, p.environment)
-    bus_ = bus.design(solar_, thermal_, compute_, sc.bus)
+    compute_ = compute.size_racks(solar_.power, cooling, sc.compute, sc.bus.overhead_power, costs)
+    thermal_ = thermal.design(cooling, compute_.heat_load, sc.thermal, p.environment, costs)
+    bus_ = bus.design(solar_, thermal_, compute_, sc.bus, costs)
 
     hardware = solar_.cost + thermal_.cost + bus_.structure_cost + bus_.cost
     totals = Totals(

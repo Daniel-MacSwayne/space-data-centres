@@ -11,10 +11,10 @@ class Bus:
     cost: object = out('Bus cost', '$', 'Bus mass × cost per kg.')
 
 
-def design(solar, thermal, compute, p):
+def design(solar, thermal, compute, p, costs):
     """p: params.spacecraft.bus"""
     payload = solar.mass + thermal.mass + compute.mass
     structure = p.structure_fraction * payload
     return Bus(payload_mass=payload, structure_mass=structure,
-               structure_cost=p.structure_cost_per_kg * structure,
-               cost=p.bus_cost_per_kg * p.bus_mass)
+               structure_cost=costs.structure_per_kg * structure,
+               cost=costs.bus_per_kg * p.bus_mass)

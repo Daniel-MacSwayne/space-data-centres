@@ -25,8 +25,10 @@ class Lifetime:
     revenue: object = out('Lifetime revenue', '$', 'GPU-hours × market price, summed.', basis='fleet')
     running_costs: object = out('Lifetime running costs', '$',
                                 'Operations (and electricity on the ground), summed.', basis='fleet')
-    capital: object = out('Capital spent', '$', 'Capital for every spacecraft launched.', basis='fleet')
-    tco: object = out('Total cost of ownership', '$', 'Capital + running costs (undiscounted).',
+    capital: object = out('Fleet Cost', '$',
+                          'Cost to produce, launch and insure every spacecraft built (all spacecraft '
+                          'together).', basis='fleet')
+    tco: object = out('Fleet Total Cost of Ownership', '$', 'Fleet Cost + running costs (undiscounted).',
                       basis='fleet')
     cost_per_gpu_hour: object = out('Cost per GPU-hour', '$/GPU-h',
                                     'Total cost of ownership / lifetime GPU-hours. The main target.',
@@ -52,7 +54,8 @@ class Lifetime:
 
 @result
 class FinanceMonth:
-    capital: object = out('Capital spent', '$', 'On the spacecraft launched this month.', basis='fleet')
+    capital: object = out('Fleet Cost this month', '$', 'Spacecraft built and launched this month.',
+                          basis='fleet')
     revenue: object = out('Revenue', '$', 'GPU-hours sold × this month\'s market price.', basis='fleet')
     running_costs: object = out('Running costs', '$', 'Operations (and electricity on the ground).',
                                 basis='fleet')

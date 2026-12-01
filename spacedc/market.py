@@ -11,5 +11,5 @@ class MarketMonth:
 
 
 def get_market(p, month):
-    profile = (1 - p.market.price_decline) ** (month / 12)
-    return profile, MarketMonth(gpu_hour_price=p.market.gpu_hour_price * profile)
+    profile = (1 - p.economics.market.price_decline) ** (month / 12)
+    return profile, MarketMonth(gpu_hour_price=p.economics.market.gpu_hour_price * profile)

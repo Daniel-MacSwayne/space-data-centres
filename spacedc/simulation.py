@@ -51,8 +51,8 @@ def _simulate(p, config, record=True):
     ageing = operations.Ageing(craft, p)
     fleet = operations.Fleet(ageing, n_months, p.n)
     builder = capital_.Builder(craft, launch, p)
-    space = finance.Ledger(p.n, p.market.discount_rate)
-    earth = finance.Ledger(p.n, p.market.discount_rate)
+    space = finance.Ledger(p.n, p.economics.market.discount_rate)
+    earth = finance.Ledger(p.n, p.economics.market.discount_rate)
     history = History(n_months, p.n) if record else None
     in_service = np.zeros((n_months, p.n))
 
@@ -83,8 +83,8 @@ def _simulate(p, config, record=True):
     # ---- Results ----
     deploy = deployment_.summarise(fleet.launches, in_service, launch.spacecraft_per_launch, p)
     space_capital = builder.summarise()
-    space_life = space.summarise(p.market.profit_margin)
-    ground_life = earth.summarise(p.market.profit_margin)
+    space_life = space.summarise(p.economics.market.profit_margin)
+    ground_life = earth.summarise(p.economics.market.profit_margin)
     return Results(
         params=p, config=config, spacecraft=craft, launch=launch, deployment=deploy,
         end_of_life=operations.end_of_life(ageing),

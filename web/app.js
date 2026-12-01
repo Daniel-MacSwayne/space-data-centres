@@ -133,7 +133,7 @@
 
   function resetParams() {
     params = CAT.parameters.filter((p) => !p.name.startsWith('simulation.')).map((p) => {
-      const q = { name: p.name, bounds: p.bounds, scale: p.scale || 'lin' };
+      const q = { name: p.name, bounds: p.bounds, scale: p.scale || 'lin', advanced: !!p.advanced };
       if ('value' in p) return Object.assign(q, { mode: 'fixed', value: p.value, min: p.value, max: p.value,
                                                   mean: p.value, sd: 0 });
       if (p.distribution === 'normal') {
@@ -269,12 +269,16 @@
     root.innerHTML = '';
     const nodes = new Map();
     for (const p of params) {
-      const parts = p.name.split('.');
+      // Advanced parameters sit in an 'Advanced' folder inside their group
+      const parts = p.advanced
+        ? [...p.name.split('.').slice(0, -1), '_advanced', p.name.split('.').pop()]
+        : p.name.split('.');
       let parent = root;
       for (let i = 1; i < parts.length; i++) {
         const path = parts.slice(0, i).join('.');
         if (!nodes.has(path)) {
-          const d = collapsible('folder:' + path, groupLabel(path), 'folder');
+          const name = parts[i - 1] === '_advanced' ? 'Advanced' : groupLabel(path);
+          const d = collapsible('folder:' + path, name, 'folder' + (parts[i - 1] === '_advanced' ? ' advanced' : ''));
           parent.append(d);
           nodes.set(path, d);
         }
@@ -764,14 +768,14 @@
                     line: { color: colour, width: 2.5 },
                     hovertemplate: `${name}<br>year %{x:.2f}: %{y:.3s}<extra></extra>` });
     };
-    const short = (d) => (/space/i.test(d.label) ? 'Space' : /ground/i.test(d.label) ? 'Ground' : d.label);
-    band(main, BLUE, short(main));
-    if (cmp) band(cmp, ORANGE, short(cmp));
+    const short = (series, d) => ({ space: 'Space', ground: 'Ground' }[series.split('.')[0]] || d.label);
+    band(main, BLUE, short(f.series, main));
+    if (cmp) band(cmp, ORANGE, short(f.compare, cmp));
     const layout = BASE_LAYOUT();
     layout.showlegend = !!cmp;
     layout.legend = { orientation: 'h', y: 1.08 };
     layout.xaxis = axisStyle('Years from launch', false);
-    const title = cmp ? main.label.replace(/, (space|ground)/i, '') : main.label;   // series are outputs
+    const title = cmp ? main.label.replace(/ \(ground\)/i, '') : main.label;   // series are outputs
     layout.yaxis = Object.assign(axisStyle(withUnit(title, main.unit), false), { zeroline: true, zerolinecolor: '#5f6b76' });
     layout.yaxis.title.font = { color: OUTPUT_COLOUR };
     Plotly.react(plotEl, traces, layout, CONFIG);

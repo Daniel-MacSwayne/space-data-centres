@@ -64,7 +64,7 @@ def radiator_flux(p, environment):
     return emitted, earth_ir, albedo, emitted - earth_ir - albedo
 
 
-def design(cooling, heat_load, p, environment):
+def design(cooling, heat_load, p, environment, costs):
     """Radiators just big enough for the BOL heat load, times the margin."""
     emitted, earth_ir, albedo, net = radiator_flux(p, environment)
     area = np.where(net > 0, safe_divide(p.margin * heat_load, net), np.nan)
@@ -75,5 +75,5 @@ def design(cooling, heat_load, p, environment):
         emitted_per_m2=emitted, earth_ir_per_m2=earth_ir, albedo_per_m2=albedo,
         net_per_m2=net,
         area=area, mass=p.mass_per_m2 * area, capacity=net * area,
-        cost=p.cost_per_m2 * area,
+        cost=costs.radiator_per_m2 * area,
     )

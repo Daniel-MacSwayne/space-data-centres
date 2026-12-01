@@ -31,12 +31,12 @@ class Ageing:
         self.needed = (1 + f) * craft.compute.power              # W to run every rack
         self.gpus = craft.compute.gpus
         self.compute_power = craft.compute.power
-        self.gpu_hours_full = craft.compute.gpus * HOURS_PER_MONTH * p.operations.utilisation
+        self.gpu_hours_full = craft.compute.gpus * HOURS_PER_MONTH * p.economics.market.utilisation
 
         # Monthly survival and degradation factors
         self.q_degrade = (1 - p.spacecraft.solar.degradation_per_year) ** (1 / 12)
         self.q_gpu = (1 - p.spacecraft.compute.gpu_failure_rate) ** (1 / 12)
-        self.q_craft = (1 - p.fleet.spacecraft_loss_rate) ** (1 / 12)
+        self.q_craft = (1 - p.spacecraft.reliability.spacecraft_loss_rate) ** (1 / 12)
 
         # Age when racks start to be throttled (solar < overhead + racks), and
         # when nothing can run (solar ≤ overhead). inf if never.
@@ -48,7 +48,7 @@ class Ageing:
         self.dark_age = np.where(ln_q < 0, np.ceil(np.nan_to_num(stop, nan=np.inf)), np.inf)
 
         # Retirement: active fraction of age a is clip(L - a, 0, 1)
-        self.life_months = p.operations.satellite_lifetime * 12
+        self.life_months = p.spacecraft.reliability.satellite_lifetime * 12
         self.retire_age = np.ceil(self.life_months)              # first age with no service
         self.last_age = self.retire_age - 1                      # last (maybe partial) month
         self.last_fraction = self.life_months - self.last_age

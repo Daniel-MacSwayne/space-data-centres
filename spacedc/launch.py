@@ -30,4 +30,4 @@ def plan_launch(craft, p):
     per_launch = np.minimum(by_mass, by_volume)
     return Launch(racks_per_fairing=racks_per_fairing, per_launch_by_mass=by_mass,
                   per_launch_by_volume=by_volume, spacecraft_per_launch=per_launch,
-                  cost=safe_divide(pl.price, per_launch))
+                  cost=safe_divide(p.economics.unit_costs.launch_price, per_launch))

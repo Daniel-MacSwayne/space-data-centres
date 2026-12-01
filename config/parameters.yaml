@@ -22,39 +22,26 @@
 #
 # Groups nest; the nesting is the folder structure in the interface and the
 # attribute path in the code, e.g. params.spacecraft.solar.area.
+# Spacecraft, Launch, Deployment and Fleet hold engineering inputs; every cost,
+# price and financial input is under Economics.
+#   advanced: true             listed under an Advanced folder in the interface
 #
 # Orbit assumption: dawn-dusk sun-synchronous LEO (~600 km), permanent
 # sunlight. Solar panels face the sun; radiators are edge-on to the sun.
-
-simulation:
-  label: Simulation
-  samples:
-    label: Samples
-    unit: ''
-    description: Number of Monte Carlo samples (spacecraft designs) to simulate.
-    value: 20000
-  seed:
-    label: Random seed
-    unit: ''
-    description: Seed for the random number generator, so a run can be reproduced.
-    value: 1
-  simulation_duration:
-    label: Simulation Duration
-    unit: yr
-    description: The forecast window - how long the business is evaluated, from the first launch. An arbitrary deadline for the economics; the fleet keeps being maintained right up to it, and anything after it is not counted.
-    value: 30
 
 environment:
   label: Environment
   solar_flux:
     label: Solar flux
     unit: W/m²
-    description: Sunlight power per m² at Earth's distance (AM0). Varies from ~1317 (aphelion) to ~1414 (perihelion) over a year.
+    description: Sunlight power per m² at Earth's distance (AM0). Varies from ~1317 (aphelion) to ~1414 (perihelion)
+      over a year.
     range: [1317, 1414]
   earth_ir_flux:
     label: Earth infrared flux
     unit: W/m²
-    description: Infrared heat radiated by the Earth per m². Part of it is absorbed by the radiators, reducing their net cooling.
+    description: Infrared heat radiated by the Earth per m². Part of it is absorbed by the radiators, reducing their
+      net cooling.
     range: [220, 260]
   earth_albedo:
     label: Earth albedo
@@ -66,12 +53,13 @@ environment:
     label: Albedo terminator factor
     bounds: [0, 1]
     unit: ''
-    description: In a dawn-dusk orbit the ground below is near the day/night line, so only this fraction of the full reflected sunlight reaches the radiators.
+    description: In a dawn-dusk orbit the ground below is near the day/night line, so only this fraction of the
+      full reflected sunlight reaches the radiators.
     range: [0.1, 0.4]
+    advanced: true
 
 spacecraft:
   label: Spacecraft
-
   solar:
     label: Solar panels
     area:
@@ -91,38 +79,29 @@ spacecraft:
       label: Solar panel degradation
       bounds: [0, 1]
       unit: /yr
-      description: Fraction of solar output lost each year to radiation, UV and thermal cycling. ~0.5 %/yr for triple-junction GaAs, ~2-3 %/yr for silicon or thin film.
+      description: Fraction of solar output lost each year to radiation, UV and thermal cycling. ~0.5 %/yr for triple-junction
+        GaAs, ~2-3 %/yr for silicon or thin film.
       range: [0.005, 0.03]
     mass_per_m2:
       label: Solar panel areal mass
       unit: kg/m²
       description: Solar array mass per m², including substrate and deployment hardware.
       range: [1, 5]
-    cost_per_m2:
-      label: Solar panel cost
-      unit: $/m²
-      description: Manufactured cost of solar array per m². ~$1k mass-produced silicon, ~$10k Starlink-class, ~$50k space-grade GaAs.
-      range: [3000, 30000]
-      scale: log
-
   thermal:
     label: Radiators and cooling
+    temperature:
+      label: Radiator temperature
+      unit: °C
+      description: Radiator surface temperature. Hotter radiators reject more heat per m² (∝ T⁴) but need a heat
+        pump if hotter than the rack coolant.
+      range: [20, 80]
     margin:
       label: Radiator sizing margin
       bounds: [1, .inf]
       unit: ''
-      description: Radiators are sized to reject all the heat at beginning of life, times this margin (1 = exactly enough).
+      description: Radiators are sized to reject all the heat at beginning of life, times this margin (1 = exactly
+        enough).
       range: [1.0, 1.3]
-    temperature:
-      label: Radiator temperature
-      unit: °C
-      description: Radiator surface temperature. Hotter radiators reject more heat per m² (∝ T⁴) but need a heat pump if hotter than the rack coolant.
-      range: [20, 80]
-    faces:
-      label: Radiator faces
-      unit: ''
-      description: Number of radiating faces per panel.
-      value: 2
     emissivity:
       label: Radiator emissivity
       bounds: [0, 1]
@@ -135,23 +114,11 @@ spacecraft:
       unit: ''
       description: Fraction of incoming sunlight the radiator coating absorbs.
       range: [0.1, 0.3]
-    earth_view_factor:
-      label: Radiator view factor to Earth
-      bounds: [0, 1]
-      unit: ''
-      description: Fraction of each face's view taken up by the Earth. ~0.25 for a panel edge-on to the Earth at ~600 km.
-      range: [0.2, 0.3]
     mass_per_m2:
       label: Radiator areal mass
       unit: kg/m²
       description: Radiator mass per m², including fluid-loop piping.
       range: [3, 12]
-    cost_per_m2:
-      label: Radiator cost
-      unit: $/m²
-      description: Manufactured cost of radiator panel per m², including fluid loops.
-      range: [1000, 10000]
-      scale: log
     exchanger_delta_T:
       label: Heat exchanger ΔT
       unit: K
@@ -169,7 +136,15 @@ spacecraft:
       unit: ''
       description: Heat-pump efficiency as a fraction of the ideal (Carnot) limit.
       range: [0.3, 0.6]
-
+    faces: {label: Radiator faces, unit: '', description: Number of radiating faces per panel., value: 2, advanced: true}
+    earth_view_factor:
+      label: Radiator view factor to Earth
+      bounds: [0, 1]
+      unit: ''
+      description: Fraction of each face's view taken up by the Earth. ~0.25 for a panel edge-on to the Earth at
+        ~600 km.
+      range: [0.2, 0.3]
+      advanced: true
   compute:
     label: Compute racks
     rack_power:
@@ -178,24 +153,7 @@ spacecraft:
       unit: W
       description: Electrical power drawn by one rack (Vera Rubin NVL72-class ~190-230 kW).
       range: [190000, 230000]
-    gpus_per_rack:
-      label: GPUs per rack
-      basis: rack
-      unit: ''
-      description: Number of GPUs in one rack.
-      value: 72
-    rack_gpu_memory:
-      label: Rack GPU memory
-      basis: rack
-      unit: TB
-      description: GPU (HBM) memory per rack.
-      value: 20.7
-    rack_cpu_memory:
-      label: Rack CPU memory
-      basis: rack
-      unit: TB
-      description: CPU memory per rack.
-      value: 54
+    gpus_per_rack: {label: GPUs per rack, basis: rack, unit: '', description: Number of GPUs in one rack., value: 72}
     coolant_temperature:
       label: Rack coolant supply temperature
       unit: °C
@@ -207,44 +165,27 @@ spacecraft:
       unit: kg
       description: Mass of one rack.
       range: [1500, 2000]
-    rack_height:
-      label: Rack height
-      basis: rack
-      unit: m
-      description: Rack height.
-      value: 2.3
-    rack_width:
-      label: Rack width
-      basis: rack
-      unit: m
-      description: Rack width.
-      value: 0.6
-    rack_depth:
-      label: Rack depth
-      basis: rack
-      unit: m
-      description: Rack depth.
-      value: 1.2
-    rack_price:
-      label: Rack price
-      basis: rack
-      unit: $
-      description: List price of one rack (the first unit). In space, the fleet's manufacturing learning rate brings the average rack cost down; the ground data centre pays this price.
-      range: [6.0e6, 9.0e6]
     gpu_failure_rate:
       label: GPU failure rate in orbit
       bounds: [0, 1]
       unit: /yr
       description: Fraction of GPUs that fail each year in orbit. They cannot be repaired.
       range: [0.01, 0.05]
-
+    rack_gpu_memory: {label: Rack GPU memory, basis: rack, unit: TB, description: GPU (HBM) memory per rack., value: 20.7,
+      advanced: true}
+    rack_cpu_memory: {label: Rack CPU memory, basis: rack, unit: TB, description: CPU memory per rack., value: 54,
+      advanced: true}
+    rack_height: {label: Rack height, basis: rack, unit: m, description: Rack height., value: 2.3, advanced: true}
+    rack_width: {label: Rack width, basis: rack, unit: m, description: Rack width., value: 0.6, advanced: true}
+    rack_depth: {label: Rack depth, basis: rack, unit: m, description: Rack depth., value: 1.2, advanced: true}
   bus:
     label: Bus and structure
     overhead_power:
       label: Overhead power
       basis: spacecraft
       unit: W
-      description: Fixed power for avionics, attitude control, comms and heaters. Its heat is rejected by the radiators without a heat pump.
+      description: Fixed power for avionics, attitude control, comms and heaters. Its heat is rejected by the radiators
+        without a heat pump.
       range: [1000, 20000]
       scale: log
     bus_mass:
@@ -254,95 +195,48 @@ spacecraft:
       description: Fixed bus mass - avionics, attitude control, propulsion, comms.
       range: [1000, 10000]
       scale: log
-    bus_cost_per_kg:
-      label: Bus cost
-      unit: $/kg
-      description: Manufactured cost of the bus per kg.
-      range: [1000, 20000]
-      scale: log
     structure_fraction:
       label: Structure mass fraction
       bounds: [0, .inf]
       unit: ''
-      description: Structure, wiring, plumbing and power electronics as a fraction of solar + radiator + compute mass.
+      description: Structure, wiring, plumbing and power electronics as a fraction of solar + radiator + compute
+        mass.
       range: [0.1, 0.3]
-    structure_cost_per_kg:
-      label: Structure cost
-      unit: $/kg
-      description: Manufactured cost of structure per kg.
-      range: [1000, 10000]
-      scale: log
+  reliability:
+    label: Reliability
+    satellite_lifetime:
+      label: Satellite Lifetime
+      unit: yr
+      description: Service life of one satellite (and of the equivalent ground hardware). Separate from the simulation
+        duration; retired satellites are replaced.
+      range: [3, 10]
+    spacecraft_loss_rate:
+      label: Spacecraft loss rate
+      unit: /yr
+      description: Chance per year that a whole spacecraft fails (e.g. debris strike, power or attitude failure),
+        taking all its GPUs with it. Applied to the fleet as an expected loss.
+      range: [0.001, 0.01]
+      bounds: [0, 1]
 
 launch:
   label: Launch
-  price:
-    label: Launch price
-    unit: $
-    description: Price of one Starship launch.
-    range: [1.0e6, 1.0e8]
-    scale: log
   payload:
     label: Launch payload
     unit: kg
     description: Mass Starship can carry to orbit.
     range: [100000, 200000]
-  fairing_diameter:
-    label: Fairing diameter
-    unit: m
-    description: Usable diameter of the payload bay.
-    value: 8
-  fairing_length:
-    label: Fairing length
-    unit: m
-    description: Usable length of the payload bay.
-    value: 17.2
+  fairing_diameter: {label: Fairing diameter, unit: m, description: Usable diameter of the payload bay., value: 8,
+    advanced: true}
+  fairing_length: {label: Fairing length, unit: m, description: Usable length of the payload bay., value: 17.2,
+    advanced: true}
   packing_fraction:
     label: Fairing packing fraction
     bounds: [0, 1]
     unit: ''
-    description: Fraction of the payload bay volume that racks can fill. Solar panels and radiators are assumed to fold away.
+    description: Fraction of the payload bay volume that racks can fill. Solar panels and radiators are assumed
+      to fold away.
     range: [0.4, 0.7]
-  insurance_rate:
-    label: Insurance rate
-    bounds: [0, 1]
-    unit: ''
-    description: One-off premium at launch as a fraction of the insured value (spacecraft including racks, plus launch).
-    range: [0.02, 0.10]
-
-fleet:
-  label: Fleet
-  size:
-    label: Fleet size
-    bounds: [1, .inf]
-    unit: spacecraft
-    description: Constellation size - the number of spacecraft kept in service. The fleet is built up at the launch rate, then retired or lost spacecraft are replaced. Totals are for every spacecraft built over the simulation.
-    range: [1, 1000000]
-    scale: log
-    integer: true
-  manufacturing_learning_rate:
-    label: Manufacturing learning rate
-    bounds: [0.5, 1]
-    unit: ''
-    description: Wright's law - each doubling of the cumulative number built cuts the unit cost of everything manufactured (solar panels, radiators, structure, bus and racks, assuming a vertically integrated supply chain) to this fraction (0.85 = 15 % cheaper). Later spacecraft, including replacements, are cheaper. 1 = no learning.
-    range: [0.80, 0.95]
-  launch_learning_rate:
-    label: Launch learning rate
-    bounds: [0.5, 1]
-    unit: ''
-    description: Each doubling of the cumulative number of launches cuts the launch price to this fraction. 1 = no learning.
-    range: [0.85, 1.0]
-  spacecraft_loss_rate:
-    label: Spacecraft loss rate
-    unit: /yr
-    description: Chance per year that a whole spacecraft fails (e.g. debris strike, power or attitude failure), taking all its GPUs with it. Applied to the fleet as an expected loss.
-    range: [0.001, 0.01]
-    bounds: [0, 1]
-  learning_floor:
-    label: Learning floor
-    bounds: [0, 1]
-    unit: ''
-    description: Learning can never cut a unit's cost below this fraction of the first unit (0.5 = at most 50 % cheaper). Applies to manufacturing and launches.
-    value: 0.5
+    advanced: true
 
 deployment:
   label: Deployment
@@ -365,66 +259,150 @@ deployment:
     range: [3, 6]
     bounds: [0, .inf]
 
-operations:
-  label: Operations
-  satellite_lifetime:
-    label: Satellite Lifetime
-    unit: yr
-    description: Service life of one satellite (and of the equivalent ground hardware). Separate from the simulation duration; retired satellites are replaced.
-    range: [3, 10]
-  utilisation:
-    label: GPU utilisation
-    bounds: [0, 1]
-    unit: ''
-    description: Fraction of GPU-hours actually sold.
-    range: [0.6, 0.95]
-  operations_cost:
-    label: Operations cost
-    unit: $/GW/yr
-    description: Operations cost per GW-year excluding electricity; the same for space and ground, so not varied.
-    value: 3.0e8
-
-market:
-  label: Market and finance
-  gpu_hour_price:
-    label: GPU-hour price, year 1
-    unit: $
-    description: Market rental price of one GPU-hour at the start. Drives revenue, NPV and payback.
-    range: [5, 12]
-  price_decline:
-    label: GPU-hour price decline
-    bounds: [0, 1]
-    unit: /yr
-    description: Yearly fall in the market GPU-hour price as hardware ages (applied smoothly each month).
-    range: [0.10, 0.30]
-  discount_rate:
-    label: Discount rate
-    bounds: [0, .inf]
-    unit: /yr
-    description: Annual rate used to discount future cash flows.
-    range: [0.06, 0.14]
-  profit_margin:
-    label: Profit margin
-    bounds: [0, 0.99]
-    unit: ''
-    description: Customer price = break-even price / (1 - margin).
-    range: [0.1, 0.4]
-
-ground:
-  label: Ground data centre
-  facility_cost:
-    label: Facility cost
-    unit: $/GW
-    description: Building, grid connection and cooling plant per GW of compute (excluding racks).
-    range: [8.0e9, 15.0e9]
-  electricity_price:
-    label: Electricity price
-    unit: $/kWh
-    description: Electricity price for the ground data centre.
-    range: [0.04, 0.12]
-  pue:
-    label: PUE
+fleet:
+  label: Fleet
+  size:
+    label: Fleet size
     bounds: [1, .inf]
-    unit: ''
-    description: Power usage effectiveness - total facility power / compute power.
-    range: [1.1, 1.4]
+    unit: spacecraft
+    description: Constellation size - the number of spacecraft kept in service. The fleet is built up at the launch
+      rate, then retired or lost spacecraft are replaced. Totals are for every spacecraft built over the simulation.
+    range: [1, 1000000]
+    scale: log
+    integer: true
+
+economics:
+  label: Economics
+  unit_costs:
+    label: Unit costs
+    solar_per_m2:
+      label: Solar panel cost
+      unit: $/m²
+      description: Manufactured cost of solar array per m². ~$1k mass-produced silicon, ~$10k Starlink-class, ~$50k
+        space-grade GaAs.
+      range: [3000, 30000]
+      scale: log
+    radiator_per_m2:
+      label: Radiator cost
+      unit: $/m²
+      description: Manufactured cost of radiator panel per m², including fluid loops.
+      range: [1000, 10000]
+      scale: log
+    rack_price:
+      label: Rack price
+      basis: rack
+      unit: $
+      description: List price of one rack (the first unit). In space, the fleet's manufacturing learning rate brings
+        the average rack cost down; the ground data centre pays this price.
+      range: [6.0e6, 9.0e6]
+    structure_per_kg:
+      label: Structure cost
+      unit: $/kg
+      description: Manufactured cost of structure per kg.
+      range: [1000, 10000]
+      scale: log
+    bus_per_kg:
+      label: Bus cost
+      unit: $/kg
+      description: Manufactured cost of the bus per kg.
+      range: [1000, 20000]
+      scale: log
+    launch_price:
+      label: Launch price
+      unit: $
+      description: Price of one Starship launch.
+      range: [1.0e6, 1.0e8]
+      scale: log
+    insurance_rate:
+      label: Insurance rate
+      bounds: [0, 1]
+      unit: ''
+      description: One-off premium at launch as a fraction of the insured value (spacecraft including racks, plus
+        launch).
+      range: [0.02, 0.1]
+    operations_cost: {label: Operations cost, unit: $/GW/yr, description: 'Operations cost per GW-year excluding
+        electricity; the same for space and ground, so not varied.', value: 3.0e8}
+  scale_efficiency:
+    label: Scale efficiency
+    manufacturing_learning_rate:
+      label: Manufacturing learning rate
+      bounds: [0.5, 1]
+      unit: ''
+      description: Wright's law - each doubling of the cumulative number built cuts the unit cost of everything
+        manufactured (solar panels, radiators, structure, bus and racks, assuming a vertically integrated supply
+        chain) to this fraction (0.85 = 15 % cheaper). Later spacecraft, including replacements, are cheaper. 1
+        = no learning.
+      range: [0.8, 0.95]
+    launch_learning_rate:
+      label: Launch learning rate
+      bounds: [0.5, 1]
+      unit: ''
+      description: Each doubling of the cumulative number of launches cuts the launch price to this fraction. 1
+        = no learning.
+      range: [0.85, 1.0]
+    learning_floor:
+      label: Learning floor
+      bounds: [0, 1]
+      unit: ''
+      description: Learning can never cut a unit's cost below this fraction of the first unit (0.5 = at most 50
+        % cheaper). Applies to manufacturing and launches.
+      value: 0.5
+  market:
+    label: Market
+    gpu_hour_price:
+      label: GPU-hour price, year 1
+      unit: $
+      description: Market rental price of one GPU-hour at the start. Drives revenue, NPV and payback.
+      range: [5, 12]
+    price_decline:
+      label: GPU-hour price decline
+      bounds: [0, 1]
+      unit: /yr
+      description: Yearly fall in the market GPU-hour price as hardware ages (applied smoothly each month).
+      range: [0.1, 0.3]
+    utilisation:
+      label: GPU utilisation
+      bounds: [0, 1]
+      unit: ''
+      description: Fraction of GPU-hours actually sold.
+      range: [0.6, 0.95]
+    discount_rate:
+      label: Discount rate
+      bounds: [0, .inf]
+      unit: /yr
+      description: Annual rate used to discount future cash flows.
+      range: [0.06, 0.14]
+    profit_margin:
+      label: Profit margin
+      bounds: [0, 0.99]
+      unit: ''
+      description: Customer price = break-even price / (1 - margin).
+      range: [0.1, 0.4]
+  ground:
+    label: Ground comparison
+    facility_cost:
+      label: Facility cost
+      unit: $/GW
+      description: Building, grid connection and cooling plant per GW of compute (excluding racks).
+      range: [8.0e9, 15.0e9]
+    electricity_price:
+      label: Electricity price
+      unit: $/kWh
+      description: Electricity price for the ground data centre.
+      range: [0.04, 0.12]
+    pue:
+      label: PUE
+      bounds: [1, .inf]
+      unit: ''
+      description: Power usage effectiveness - total facility power / compute power.
+      range: [1.1, 1.4]
+
+simulation:
+  label: Simulation
+  simulation_duration: {label: Simulation Duration, unit: yr, description: 'The forecast window - how long the business
+      is evaluated, from the first launch. An arbitrary deadline for the economics; the fleet keeps being maintained
+      right up to it, and anything after it is not counted.', value: 30}
+  samples: {label: Samples, unit: '', description: Number of Monte Carlo samples (spacecraft designs) to simulate.,
+    value: 20000}
+  seed: {label: Random seed, unit: '', description: 'Seed for the random number generator, so a run can be reproduced.',
+    value: 1}

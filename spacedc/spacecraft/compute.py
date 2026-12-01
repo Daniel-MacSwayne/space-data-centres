@@ -27,7 +27,7 @@ def available_power(solar_power, overhead_power, cooling_fraction):
     return np.maximum(solar_power - overhead_power, 0) / (1 + cooling_fraction)
 
 
-def size_racks(solar_power, cooling, p, overhead_power):
+def size_racks(solar_power, cooling, p, overhead_power, costs):
     """p: params.spacecraft.compute; cooling: thermal.CoolingLoop"""
     available = available_power(solar_power, overhead_power, cooling.power_fraction)
     racks = np.floor(available / p.rack_power)
@@ -44,7 +44,7 @@ def size_racks(solar_power, cooling, p, overhead_power):
         heat_load=power + cooling_power + overhead_power,
         mass=racks * p.rack_mass,
         volume=racks * rack_volume(p),
-        cost=racks * p.rack_price,
+        cost=racks * costs.rack_price,
     )
 
 

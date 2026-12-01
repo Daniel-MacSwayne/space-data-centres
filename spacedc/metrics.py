@@ -54,7 +54,10 @@ def _apply(results, values, meta, per):
         return values, meta['label'], meta['unit']
     total = fleet_total(results, values, basis)
     per_label, per_unit, divisor = NORMALISERS[per]
-    label = f"{meta['label']}, Fleet Total" if per == 'none' else f"{meta['label']} {per_label}"
+    if per == 'none':                      # 'Fleet …' labels already say so
+        label = meta['label'] if meta['label'].startswith('Fleet') else f"{meta['label']}, Fleet Total"
+    else:
+        label = f"{meta['label']} {per_label}"
     return safe_divide(total, divisor(results)), label, divide_units(meta['unit'], per_unit)
 
 

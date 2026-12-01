@@ -62,6 +62,8 @@ class Results:
             for name, (value, meta) in flatten(obj, prefix).items():
                 if name in variables:
                     raise ValueError(f'Result {name} clashes with an input')
+                if name.startswith('finance.ground.'):        # same fields as space
+                    meta = dict(meta, label=meta['label'] + ' (ground)')
                 variables[name] = dict(value=np.broadcast_to(value, (n,)), input=False, **meta)
         return variables
 

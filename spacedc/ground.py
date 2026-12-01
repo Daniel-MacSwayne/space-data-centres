@@ -10,16 +10,16 @@ from .core import HOURS_PER_MONTH
 def space_costs(craft, p, active):
     """Running costs this month for `active` spacecraft: operations only."""
     gw = craft.compute.power / 1e9
-    return {'operations': p.operations.operations_cost * gw / 12 * active}
+    return {'operations': p.economics.unit_costs.operations_cost * gw / 12 * active}
 
 
 def ground_costs(craft, p, active):
     """Running costs this month for `active` ground equivalents."""
     gw = craft.compute.power / 1e9
-    kwh = craft.compute.power / 1e3 * HOURS_PER_MONTH * p.ground.pue
-    return {'operations': p.operations.operations_cost * gw / 12 * active,
-            'electricity': kwh * p.ground.electricity_price * active}
+    kwh = craft.compute.power / 1e3 * HOURS_PER_MONTH * p.economics.ground.pue
+    return {'operations': p.economics.unit_costs.operations_cost * gw / 12 * active,
+            'electricity': kwh * p.economics.ground.electricity_price * active}
 
 
 def ground_gpu_hours(craft, p, active):
-    return craft.compute.gpus * HOURS_PER_MONTH * p.operations.utilisation * active
+    return craft.compute.gpus * HOURS_PER_MONTH * p.economics.market.utilisation * active

@@ -32,9 +32,7 @@ class History:
                     self.series[name] = np.zeros((self.n_months, self.n), np.float32)
                     meta = dict(f.metadata)
                     if group == 'ground':
-                        meta['label'] = meta['label'] + ', ground'
-                    elif group == 'space':
-                        meta['label'] = meta['label'] + ', space'
+                        meta['label'] = meta['label'] + ' (ground)'
                     self.meta_[name] = meta
                 self.series[name][month] = getattr(rec, f.name)
 
