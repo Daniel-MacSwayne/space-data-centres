@@ -3,8 +3,9 @@
 The launch rate rises linearly from a starting rate to a full-scale rate over
 a ramp-up time. Each month, spacecraft are launched to bring the fleet in
 service up to the constellation size (building it up at first, then replacing
-retired or lost spacecraft), limited by the launch rate. A spacecraft is only
-launched if its whole life fits before the end of the simulation.
+retired or lost spacecraft), limited by the launch rate. The fleet is
+maintained right up to the end of the simulation, which is only the deadline
+for evaluating the economics.
 """
 import numpy as np
 
@@ -19,12 +20,10 @@ def capacity(p, month, spacecraft_per_launch):
     return np.nan_to_num(rate * spacecraft_per_launch)
 
 
-def launches_this_month(p, month, spacecraft_per_launch, in_service, life_months, duration_months):
-    """Spacecraft to launch: up to the constellation size, within capacity,
-    and only if a spacecraft launched now would finish its life in time."""
+def launches_this_month(p, month, spacecraft_per_launch, in_service):
+    """Spacecraft to launch: up to the constellation size, within capacity."""
     wanted = np.maximum(p.fleet.size - in_service, 0)
-    fits = month + life_months <= duration_months
-    return np.where(fits, np.minimum(wanted, capacity(p, month, spacecraft_per_launch)), 0.0)
+    return np.minimum(wanted, capacity(p, month, spacecraft_per_launch))
 
 
 @result

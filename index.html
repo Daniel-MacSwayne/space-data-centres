@@ -18,20 +18,35 @@
         <h1>Space Data Centre Explorer</h1>
         <button id="settings-close" type="button" class="mobile-only" title="Close">×</button>
       </div>
-      <p class="hint">A month-by-month Monte Carlo simulation. Open a folder, then a parameter, to fix it or set the range it is sampled from.</p>
-      <button id="reset" type="button">Reset to defaults</button>
+      <p class="hint">A month-by-month Monte Carlo simulation of AI data centres in orbit versus on the ground. Open a section to change it.</p>
     </header>
-    <div id="parameters"></div>
-    <section id="actions">
+
+    <details class="section" id="section-inputs">
+      <summary>Input Parameters</summary>
+      <p class="hint">Open a folder, then a parameter, to fix it or set the range it is sampled from.</p>
+      <button id="reset" type="button">Reset to defaults</button>
+      <div id="parameters"></div>
+    </details>
+
+    <details class="section" id="section-graph">
+      <summary>Graph Settings</summary>
       <h2>Graph</h2>
       <div id="plot-type" class="graph-buttons" role="group" aria-label="Graph type">
         <button type="button" data-type="scatter" aria-pressed="true">Scatter</button>
         <button type="button" data-type="fan" aria-pressed="false">Over time</button>
         <button type="button" data-type="histogram" aria-pressed="false">Histogram</button>
       </div>
+      <section id="controls-scatter" class="controls"></section>
+      <section id="controls-fan" class="controls" hidden></section>
+      <section id="controls-hist" class="controls" hidden></section>
+      <h2>Samples</h2>
+      <div class="samples">
+        <input id="samples" type="number" min="100" step="1000" value="10000" aria-label="Samples">
+        <button id="resample" type="button" title="Draw a new set of random samples (new seed)">Resample</button>
+      </div>
       <h2>Analysis</h2>
-      <button id="analyse-cheapest" type="button" class="primary">Analyse cheapest GPU-hour</button>
-      <button id="show-drivers" type="button">What drives the cost?</button>
+      <button id="analyse-cheapest" type="button" class="primary wide">Analyse cheapest GPU-hour</button>
+      <button id="show-drivers" type="button" class="wide">What drives the cost?</button>
       <h2>Views and data</h2>
       <div class="action-grid">
         <button id="save-view" type="button">Save view</button>
@@ -39,13 +54,16 @@
         <label class="file-button">Load settings…<input id="load-view" type="file" accept=".json,application/json" hidden></label>
         <button id="export-points" type="button">Export data (.csv)</button>
       </div>
-    </section>
-    <section id="view-list">
-      <h2>Preset views</h2>
-      <ul id="presets"></ul>
-      <h2>Saved views</h2>
-      <ul id="saved"></ul>
-    </section>
+    </details>
+
+    <details class="section" id="section-presets">
+      <summary>Preset Views</summary>
+      <section id="view-list">
+        <ul id="presets"></ul>
+        <h2>Saved views</h2>
+        <ul id="saved"></ul>
+      </section>
+    </details>
   </aside>
 
   <main>
@@ -59,16 +77,6 @@
     </nav>
 
     <div id="tab-explorer" class="tab">
-      <div class="toolbar">
-        <div class="samples">
-          <label for="samples">Samples</label>
-          <input id="samples" type="number" min="100" step="1000" value="10000">
-          <button id="resample" type="button" title="Draw a new set of random samples (new seed)">Resample</button>
-        </div>
-      </div>
-      <section id="controls-scatter" class="controls"></section>
-      <section id="controls-fan" class="controls" hidden></section>
-      <section id="controls-hist" class="controls" hidden></section>
       <div id="plot"></div>
       <p id="status" role="status">Starting…</p>
     </div>
@@ -109,7 +117,7 @@
         <h2>4. Each month \(m\)</h2>
         <p>The simulation steps through calendar months from the first launch. Each month it launches that month's spacecraft, ages every spacecraft already in orbit, retires those at the end of their life, and records the cash flows.</p>
         <table class="eq">
-          <tr><td>\[N_m = \min\!\big(r_m\,n,\ N_\text{target} - S_m\big), \quad r_m = r_0 + (r_\text{max} - r_0)\min\!\left(\tfrac{m}{12\,T_\text{ramp}}, 1\right)\]</td><td>Spacecraft launched this month: enough to bring the spacecraft in service \(S_m\) up to the constellation size (building up, then replacing retired or lost spacecraft), limited by the launch rate (ramping from \(r_0\) to \(r_\text{max}\)) × \(n\) spacecraft per launch. Only launched if a whole life fits before the end of the simulation (30 years).</td><td><code>deployment.launches_this_month</code></td></tr>
+          <tr><td>\[N_m = \min\!\big(r_m\,n,\ N_\text{target} - S_m\big), \quad r_m = r_0 + (r_\text{max} - r_0)\min\!\left(\tfrac{m}{12\,T_\text{ramp}}, 1\right)\]</td><td>Spacecraft launched this month: enough to bring the spacecraft in service \(S_m\) up to the constellation size (building up, then replacing retired or lost spacecraft), limited by the launch rate (ramping from \(r_0\) to \(r_\text{max}\)) × \(n\) spacecraft per launch. The fleet is maintained until the end of the simulation duration (30 years); anything after it is not counted.</td><td><code>deployment.launches_this_month</code></td></tr>
           <tr><td>\[K_m = C_1 \big(F(B_m + N_m) - F(B_m)\big) + \text{price}\,\big(F(L_m + \tfrac{N_m}{n}) - F(L_m)\big)\]</td><td>Capital this month (plus insurance): learning on cumulative production. \(F(k) = \sum_{j\le k} \max(j^{\log_2 R}, \text{floor})\), \(B_m\) spacecraft and \(L_m\) launches so far, \(C_1\) the first spacecraft's cost. Later spacecraft are cheaper.</td><td><code>capital.Builder.build</code></td></tr>
           <tr><td>\[\text{age } a = m - c, \qquad \text{in service while } a < 12\,T\]</td><td>A spacecraft launched in month \(c\) is \(a\) months old; it serves until the end of its life \(T\) years (the last month may be partial).</td><td><code>operations.Fleet.step</code></td></tr>
           <tr><td>\[\rho(a) = \min\!\left(\frac{\max(P_s q_\delta^{a} - P_\text{oh},0)}{(1+f_\text{cool})P_c},1\right) q_\lambda^{a} q_s^{a}\]</td><td>Fraction of a spacecraft's racks earning at age \(a\): monthly solar degradation \(q_\delta = (1-\delta)^{1/12}\), GPU survival \(q_\lambda = (1-\lambda)^{1/12}\) and spacecraft survival \(q_s = (1-s)^{1/12}\).</td><td><code>operations.Ageing</code></td></tr>

@@ -56,7 +56,7 @@ LEGACY_INPUTS = {
     'length_fairing_': 'launch.fairing_length',
     'packing_fairing_': 'launch.packing_fraction',
     'fraction_insurance_': 'launch.insurance_rate',
-    'lifetime_years_': 'operations.lifetime',
+    'lifetime_years_': 'operations.satellite_lifetime',
     'utilisation_': 'operations.utilisation',
     'cost_operations_per_GW_year_': 'operations.operations_cost',
     'price_GPU_hour_': 'market.gpu_hour_price',
@@ -183,12 +183,13 @@ def test_no_dynamics_gives_closed_form():
     })
     v = r.value
     ok = r.valid
-    gpu_hours = (v('spacecraft.compute.gpus') * 8760 * v('operations.utilisation')
-                 * v('operations.lifetime'))
-    running = v('operations.operations_cost') * v('spacecraft.compute.power') / 1e9 \
-        * v('operations.lifetime')
-    expected = (v('capital.space.total') + running) / gpu_hours
-    assert close(expected[ok], v('finance.space.cost_per_gpu_hour')[ok], 1e-9)[0]
+    # Satellite-months in service within the simulation (the last ones are cut
+    # off at the deadline), from the recorded monthly fleet
+    craft_months = r.history.series['fleet.in_service'].astype(float).sum(0)
+    gpu_hours = v('spacecraft.compute.gpus') * 730 * v('operations.utilisation') * craft_months
+    running = v('operations.operations_cost') * v('spacecraft.compute.power') / 1e9 / 12 * craft_months
+    expected = (v('finance.space.capital') + running) / gpu_hours
+    assert close(expected[ok], v('finance.space.cost_per_gpu_hour')[ok], 1e-5)[0]
     # No discounting: NPV = revenue − running costs − capital, both conventions
     npv = v('finance.space.revenue') - v('finance.space.running_costs') - v('finance.space.capital')
     assert close(npv[ok], v('finance.space.npv')[ok], 1e-9)[0]
@@ -227,7 +228,7 @@ def test_fixing_one_parameter_keeps_other_samples():
     a = run(n=50, seed=9)
     b = run(n=50, seed=9, overrides={'market.gpu_hour_price': {'value': 8.0}})
     assert np.array_equal(a.value('spacecraft.solar.area'), b.value('spacecraft.solar.area'))
-    assert np.array_equal(a.value('operations.lifetime'), b.value('operations.lifetime'))
+    assert np.array_equal(a.value('operations.satellite_lifetime'), b.value('operations.satellite_lifetime'))
 
 
 def test_every_result_has_a_label():

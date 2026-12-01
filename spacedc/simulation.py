@@ -38,7 +38,7 @@ def simulate(p, config, record=True):
 
 
 def duration_months(config):
-    return int(round(config['simulation']['duration']['value'] * 12))
+    return int(round(config['simulation']['simulation_duration']['value'] * 12))
 
 
 def _simulate(p, config, record=True):
@@ -57,9 +57,9 @@ def _simulate(p, config, record=True):
     in_service = np.zeros((n_months, p.n))
 
     def launch_rule(month, still_in_service):
-        """Top the constellation up, within the launch rate, if a full life fits."""
+        """Top the constellation up, within the launch rate."""
         return deployment_.launches_this_month(p, month, launch.spacecraft_per_launch,
-                                               still_in_service, ageing.life_months, n_months)
+                                               still_in_service)
 
     # ---- Monthly time steps ----
     for month in range(n_months):

@@ -48,7 +48,7 @@ class Ageing:
         self.dark_age = np.where(ln_q < 0, np.ceil(np.nan_to_num(stop, nan=np.inf)), np.inf)
 
         # Retirement: active fraction of age a is clip(L - a, 0, 1)
-        self.life_months = p.operations.lifetime * 12
+        self.life_months = p.operations.satellite_lifetime * 12
         self.retire_age = np.ceil(self.life_months)              # first age with no service
         self.last_age = self.retire_age - 1                      # last (maybe partial) month
         self.last_fraction = self.life_months - self.last_age

@@ -532,3 +532,29 @@ details.param > summary .name { color: var(--input); }
 /* Run summary: small, under the plot */
 #status { font-size: 11px; color: var(--muted); margin: 2px 0 0; min-height: 0; }
 #status.error { font-size: 13px; }
+
+/* ================= v3 layout: everything but the figure on the left ================= */
+#settings { overflow-y: auto; padding-bottom: 16px; }
+#settings > details.section { border-top: 2px solid var(--border); padding: 4px 0 8px; }
+#settings > details.section > summary {
+  font-size: 15px; font-weight: 700; padding: 8px 0; cursor: pointer;
+}
+#settings h2 {
+  font-size: 12px; margin: 10px 0 6px; color: var(--muted);
+  text-transform: uppercase; letter-spacing: .04em;
+}
+#parameters { flex: none; overflow: visible; min-height: 0; }
+#view-list { max-height: none; overflow: visible; border-top: none; padding: 0; }
+#settings .controls { display: flex; flex-direction: column; gap: 10px; }
+#settings .controls[hidden] { display: none; }
+#settings .controls .axis { width: 100%; }
+#settings .controls .axis > label { font-weight: 600; }
+#settings .cascade, #settings .cascade-button { width: 100%; }
+#settings .select-row { width: 100%; }
+#settings .select-row .cascade { flex: 1; min-width: 0; }
+#settings .controls select { width: 100%; }
+#settings .axis-options select.per { flex: 1; max-width: none; }
+#settings .samples input { width: 110px; }
+button.wide { width: 100%; margin-bottom: 6px; }
+#actions { display: none; }
+#tab-explorer #plot { flex: 1; }

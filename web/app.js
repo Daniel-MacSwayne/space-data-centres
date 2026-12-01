@@ -388,10 +388,20 @@
       e.stopPropagation();
       const opening = !root.classList.contains('open');
       document.querySelectorAll('.cascade.open').forEach((c) => c.classList.remove('open'));
-      if (opening) root.classList.add('open'); else close();
+      if (opening) {
+        root.classList.add('open');
+        // Fixed overlay at the button, so a scrolling panel cannot clip it
+        if (!PHONE) {
+          const top = root.querySelector(':scope > .cascade-menu');
+          const r = button.getBoundingClientRect();
+          Object.assign(top.style, { position: 'fixed', left: r.left + 'px', top: (r.bottom + 2) + 'px',
+                                     marginTop: '0' });
+        }
+      } else close();
     });
     document.addEventListener('click', (e) => { if (!root.contains(e.target)) close(); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+    document.getElementById('settings').addEventListener('scroll', close);
     refresh();
     root.refresh = refresh;
     return root;

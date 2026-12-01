@@ -38,10 +38,10 @@ simulation:
     unit: ''
     description: Seed for the random number generator, so a run can be reproduced.
     value: 1
-  duration:
-    label: Simulation duration
+  simulation_duration:
+    label: Simulation Duration
     unit: yr
-    description: How long the business is simulated, from the first launch. Spacecraft are only launched if their whole life fits before the end.
+    description: The forecast window - how long the business is evaluated, from the first launch. An arbitrary deadline for the economics; the fleet keeps being maintained right up to it, and anything after it is not counted.
     value: 30
 
 environment:
@@ -367,10 +367,10 @@ deployment:
 
 operations:
   label: Operations
-  lifetime:
-    label: Lifetime
+  satellite_lifetime:
+    label: Satellite Lifetime
     unit: yr
-    description: Service life of one spacecraft (and of the equivalent ground hardware). Separate from the simulation duration; retired spacecraft are replaced.
+    description: Service life of one satellite (and of the equivalent ground hardware). Separate from the simulation duration; retired satellites are replaced.
     range: [3, 10]
   utilisation:
     label: GPU utilisation
