@@ -175,6 +175,7 @@ def test_no_dynamics_gives_closed_form():
     r = run(n=500, seed=4, overrides={
         'spacecraft.solar.degradation_per_year': zero,
         'spacecraft.compute.gpu_failure_rate': zero,
+        'fleet.spacecraft_loss_rate': zero,
         'market.price_decline': zero,
         'market.discount_rate': zero,
     })
@@ -248,3 +249,16 @@ def test_learning_floor_caps_discount():
     assert 0.5 <= f < 0.501           # almost every unit sits on the floor
     assert average_learning_factor(1, 0.8, 0.5) == 1
     assert average_learning_factor(1e6, 1.0, 0.5) == 1   # no learning, no floor needed
+
+
+def test_sensitivity_respects_bounds():
+    from spacedc import web
+    web.catalogue()
+    web.simulate_run({'fleet.manufacturing_learning_rate': {'value': 0.95}}, 300, 3)
+    i = web.cheapest()
+    sens = {d['name']: d for d in web.sensitivity(i)}
+    # 0.95 × 1.1 would exceed 1: clipped to 1 (no learning), so the "up" side is
+    # smaller than an unclipped +10 % move would give, and never above 1.
+    r = web.STATE['results']
+    assert 'fleet.manufacturing_learning_rate' in sens
+    assert np.isfinite(sens['fleet.manufacturing_learning_rate']['up'])

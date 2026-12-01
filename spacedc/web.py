@@ -109,9 +109,14 @@ def sensitivity(index, step=0.1):
     names = [k for k, v in base.items() if v != 0]
     rows = 1 + 2 * len(names)
     flat = {k: np.full(rows, v) for k, v in base.items()}
+    # Moves are clipped to each parameter's physical bounds (e.g. a learning
+    # rate cannot go above 1), so a side can be smaller than ±step, or zero.
+    bounds = {name: spec.get('bounds', [-np.inf, np.inf])
+              for name, spec in parameter_specs(r.config)}
     for i, name in enumerate(names):
-        flat[name][1 + 2 * i] *= 1 - step
-        flat[name][2 + 2 * i] *= 1 + step
+        lo, hi = bounds.get(name, [-np.inf, np.inf])
+        flat[name][1 + 2 * i] = np.clip(base[name] * (1 - step), lo, hi)
+        flat[name][2 + 2 * i] = np.clip(base[name] * (1 + step), lo, hi)
     out = simulate(build_tree(flat, rows), r.config, record=[])
     target = out.value(TARGET)
     if not np.isfinite(target[0]):

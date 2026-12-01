@@ -39,16 +39,19 @@ def get_power(craft, p, clock):
 
 @dataclass
 class Operations:
+    spacecraft_alive_fraction: object  # spacecraft not yet lost (expected, fleet-wide)
     gpus_alive_fraction: object   # GPUs not yet failed
     running_fraction: object      # of installed GPUs actually earning
     gpu_hours: object             # GPU-hours sold this month
 
 
 def get_space_operations(craft, power, p, clock):
-    """GPUs fail without repair; power limits how many can run."""
-    alive = (1 - p.spacecraft.compute.gpu_failure_rate) ** clock.years
-    running = power.running_fraction * alive
+    """Whole spacecraft are occasionally lost; GPUs fail without repair;
+    power limits how many of the rest can run."""
+    spacecraft_alive = (1 - p.fleet.spacecraft_loss_rate) ** clock.years
+    gpus_alive = (1 - p.spacecraft.compute.gpu_failure_rate) ** clock.years
+    running = power.running_fraction * gpus_alive * spacecraft_alive
     gpu_hours = (craft.compute.gpus * HOURS_PER_MONTH * p.operations.utilisation
                  * running * clock.active)
-    return Operations(gpus_alive_fraction=alive, running_fraction=running,
-                      gpu_hours=gpu_hours)
+    return Operations(spacecraft_alive_fraction=spacecraft_alive, gpus_alive_fraction=gpus_alive,
+                      running_fraction=running, gpu_hours=gpu_hours)

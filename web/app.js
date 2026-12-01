@@ -822,7 +822,8 @@
         text: parts.map((p) => `${fmt(p.v)} (${Math.round(100 * p.v / v[TARGET()])}%)`),
         textposition: 'outside', cliponaxis: false, hovertemplate: '%{y}: %{x:.3g} $/GPU-h<extra></extra>' }],
         Object.assign({}, MINI, { margin: { l: 110, r: 80, t: 4, b: 30 },
-          xaxis: { title: { text: '$ per GPU-hour' }, gridcolor: '#e3e7eb' }, yaxis: { automargin: true } }), MINI_CONFIG);
+          xaxis: { title: { text: 'Cost per GPU-hour ($/GPU-h)' }, gridcolor: '#e3e7eb', showline: true, linecolor: '#5f6b76' },
+          yaxis: { automargin: true, showline: true, linecolor: '#5f6b76' } }), MINI_CONFIG);
 
       // Cash position over time
       detailsBody.insertAdjacentHTML('beforeend', '<h3>Cash position over time</h3>'
@@ -833,26 +834,32 @@
         { x: s.months, y: s.path['space.cash'], name: 'Space', line: { color: BLUE, width: 2 } },
         { x: s.months, y: s.path['ground.cash'], name: 'Ground', line: { color: ORANGE, width: 2 } },
       ], Object.assign({}, MINI, { showlegend: true, legend: { orientation: 'h', y: 1.15 },
-        margin: { l: 60, r: 10, t: 20, b: 30 }, xaxis: { title: { text: 'Years' }, gridcolor: '#e3e7eb' },
-        yaxis: { exponentformat: 'power', gridcolor: '#e3e7eb', zerolinecolor: '#5f6b76' } }), MINI_CONFIG);
+        margin: { l: 70, r: 10, t: 20, b: 40 },
+        xaxis: { title: { text: 'Time (years)' }, gridcolor: '#e3e7eb', showline: true, linecolor: '#5f6b76' },
+        yaxis: { title: { text: 'Cash position ($)' }, exponentformat: 'power', gridcolor: '#e3e7eb',
+                 zerolinecolor: '#5f6b76', showline: true, linecolor: '#5f6b76' } }), MINI_CONFIG);
 
       // Sensitivity
       const rows = sens.slice(0, 12).reverse();
       detailsBody.insertAdjacentHTML('beforeend', '<h3>What moves it: each input ±10 %</h3>'
-        + '<p class="hint">Change in GPU-hour cost. Longest bars are the bottlenecks.</p>');
-      const c3 = miniChart(Math.max(160, 26 * rows.length + 60));
+        + '<p class="hint">Change in GPU-hour cost. Longest bars are the bottlenecks. Moves stop at '
+        + 'physical limits (e.g. a learning rate cannot exceed 1).</p>');
+      const c3 = miniChart(Math.max(180, 30 * rows.length + 80));
       detailsBody.append(c3);
       const finite = (x) => (Number.isFinite(x) ? x : null);
       Plotly.newPlot(c3, [
+        // Both bars on the same row (overlaid). The +10 % bar is slightly
+        // narrower so it stays visible when both point the same way.
         { type: 'bar', orientation: 'h', name: 'Input −10 %', y: rows.map((r) => label(r.name)),
-          x: rows.map((r) => finite(r.down)), marker: { color: '#9cc3ea' },
+          x: rows.map((r) => finite(r.down)), marker: { color: '#9cc3ea' }, width: 0.8,
           hovertemplate: 'Input −10 %: %{x:+.3g} %<extra></extra>' },
         { type: 'bar', orientation: 'h', name: 'Input +10 %', y: rows.map((r) => label(r.name)),
-          x: rows.map((r) => finite(r.up)), marker: { color: BLUE },
+          x: rows.map((r) => finite(r.up)), marker: { color: BLUE }, width: 0.55,
           hovertemplate: 'Input +10 %: %{x:+.3g} %<extra></extra>' },
-      ], Object.assign({}, MINI, { barmode: 'group', showlegend: true,
-        legend: { orientation: 'h', y: -0.15 }, margin: { l: 10, r: 10, t: 4, b: 50 },
-        xaxis: { ticksuffix: '%', gridcolor: '#e3e7eb', zeroline: true, zerolinecolor: '#5f6b76' },
+      ], Object.assign({}, MINI, { barmode: 'overlay', showlegend: true,
+        legend: { orientation: 'h', y: -0.22 }, margin: { l: 10, r: 10, t: 4, b: 70 },
+        xaxis: { title: { text: 'Change in cost per GPU-hour (%)' }, ticksuffix: '%', gridcolor: '#e3e7eb',
+                 zeroline: true, zerolinecolor: '#5f6b76', showline: true, linecolor: '#5f6b76' },
         yaxis: { automargin: true } }), MINI_CONFIG);
     }
 
@@ -899,7 +906,8 @@
       text: top.map((r) => `× ${fmt(r.range_factor)}`), textposition: 'outside', cliponaxis: false,
       hovertemplate: '%{y}: %{x:.3g} % of the spread<extra></extra>' }],
       Object.assign({}, MINI, { margin: { l: 10, r: 60, t: 4, b: 30 }, yaxis: { automargin: true },
-        xaxis: { ticksuffix: '%', gridcolor: '#e3e7eb', title: { text: 'Share of spread' } } }), MINI_CONFIG);
+        xaxis: { ticksuffix: '%', gridcolor: '#e3e7eb', title: { text: 'Share of spread in cost per GPU-hour (%)' },
+                 showline: true, linecolor: '#5f6b76' } }), MINI_CONFIG);
   }
 
   document.getElementById('details-close').addEventListener('click', () => {

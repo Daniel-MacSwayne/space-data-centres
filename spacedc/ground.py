@@ -7,7 +7,8 @@ def get_ground_operations(craft, p, clock):
     """Failed GPUs are replaced on the ground, so everything keeps running."""
     gpu_hours = (craft.compute.gpus * HOURS_PER_MONTH * p.operations.utilisation
                  * clock.active)
-    return Operations(gpus_alive_fraction=1.0, running_fraction=1.0, gpu_hours=gpu_hours)
+    return Operations(spacecraft_alive_fraction=1.0, gpus_alive_fraction=1.0,
+                      running_fraction=1.0, gpu_hours=gpu_hours)
 
 
 def get_ground_costs(craft, p, clock):
