@@ -127,14 +127,19 @@ def sample_parameters(config=None, n=None, seed=None, overrides=None):
     n = int(n or sim.get('samples', {}).get('value', 10000))
     seed = int(seed if seed is not None else sim.get('seed', {}).get('value', 0))
 
-    root = Group()
     flat = {}
     for name, spec in parameter_specs(config):
         if name.startswith('simulation.'):
             continue
         validate(spec, name)
-        value = draw(spec, name, seed, n)
-        flat[name] = value
+        flat[name] = draw(spec, name, seed, n)
+    return build_tree(flat, n, seed)
+
+
+def build_tree(flat, n, seed=0):
+    """Nested Group from {'spacecraft.solar.area': values, ...}."""
+    root = Group()
+    for name, value in flat.items():
         group = root
         *path, leaf = name.split('.')
         for key in path:
@@ -142,6 +147,5 @@ def sample_parameters(config=None, n=None, seed=None, overrides=None):
                 setattr(group, key, Group())
             group = getattr(group, key)
         setattr(group, leaf, value)
-
-    root.n, root.seed, root.flat = n, seed, flat
+    root.n, root.seed, root.flat = n, seed, dict(flat)
     return root

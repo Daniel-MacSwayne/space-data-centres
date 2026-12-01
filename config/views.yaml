@@ -1,0 +1,148 @@
+# Preset views for the website.
+#
+# type: scatter | fan | histogram
+# scatter:   x, y, z (optional), colour (optional) are variable names; each may
+#            have per_<axis> (normaliser) and log (letters of log axes, e.g. xy)
+# fan:       series (monthly series), compare (optional second series), per, yearly
+# histogram: x (variable), per_x, log (x for a log axis)
+#
+# Normalisers: spacecraft, kg, capital, GW, launch, rack, GPU, GPU_hour, solar_m2
+
+- group: GPU-hour cost drivers
+  views:
+    - name: GPU-hour cost vs spacecraft cost per GW
+      type: scatter
+      x: spacecraft.totals.cost
+      per_x: GW
+      y: finance.space.cost_per_gpu_hour
+      colour: operations.lifetime
+      log: xy
+    - name: GPU-hour cost vs lifetime
+      type: scatter
+      x: operations.lifetime
+      y: finance.space.cost_per_gpu_hour
+      colour: spacecraft.solar.area
+      log: yc
+    - name: GPU-hour cost vs spacecraft size
+      type: scatter
+      x: spacecraft.compute.power
+      y: finance.space.cost_per_gpu_hour
+      colour: operations.lifetime
+      log: xy
+    - name: GPU-hour cost vs solar panel cost
+      type: scatter
+      x: spacecraft.solar.cost_per_m2
+      y: finance.space.cost_per_gpu_hour
+      colour: operations.lifetime
+      log: xy
+    - name: GPU-hour cost vs bus cost
+      type: scatter
+      x: spacecraft.bus.bus_cost_per_kg
+      y: finance.space.cost_per_gpu_hour
+      colour: operations.lifetime
+      log: xy
+    - name: GPU-hour cost vs solar panel efficiency
+      type: scatter
+      x: spacecraft.solar.efficiency
+      y: finance.space.cost_per_gpu_hour
+      colour: operations.lifetime
+      log: y
+    - name: GPU-hour cost vs GPU utilisation
+      type: scatter
+      x: operations.utilisation
+      y: finance.space.cost_per_gpu_hour
+      colour: operations.lifetime
+      log: y
+    - name: GPU-hour cost vs radiator temperature
+      type: scatter
+      x: spacecraft.thermal.temperature
+      y: finance.space.cost_per_gpu_hour
+      colour: spacecraft.thermal.power_fraction
+      log: y
+    - name: GPU-hour cost vs launch price
+      type: scatter
+      x: launch.price
+      y: finance.space.cost_per_gpu_hour
+      colour: operations.lifetime
+      log: xy
+    - name: Solar share of GPU-hour cost
+      type: scatter
+      x: breakdown.space.solar
+      y: finance.space.cost_per_gpu_hour
+      colour: operations.lifetime
+      log: xy
+    - name: "3D: solar area & lifetime → GPU-hour cost"
+      type: scatter
+      x: spacecraft.solar.area
+      y: operations.lifetime
+      z: finance.space.cost_per_gpu_hour
+      colour: spacecraft.solar.cost_per_m2
+      log: xzc
+
+- group: Over time
+  views:
+    - name: Cash position per GW, space vs ground
+      type: fan
+      series: space.cash
+      compare: ground.cash
+      per: GW
+    - name: NPV to date per GW, space vs ground
+      type: fan
+      series: space.npv
+      compare: ground.npv
+      per: GW
+    - name: Cash position per $ of capital
+      type: fan
+      series: space.cash
+      per: capital
+    - name: Fraction of GPUs running
+      type: fan
+      series: space.running_fraction
+    - name: GPU-hours sold per month per GW
+      type: fan
+      series: space.gpu_hours
+      per: GW
+
+- group: Distributions
+  views:
+    - name: Cost per GPU-hour, space
+      type: histogram
+      x: finance.space.cost_per_gpu_hour
+      log: x
+    - name: Space / ground cost ratio
+      type: histogram
+      x: finance.comparison.cost_ratio
+      log: x
+    - name: NPV per GW, space
+      type: histogram
+      x: finance.space.npv
+      per_x: GW
+    - name: Payback time, space
+      type: histogram
+      x: finance.space.payback
+    - name: Capital cost per kg
+      type: histogram
+      x: capital.space.total
+      per_x: kg
+      log: x
+
+- group: Components
+  views:
+    - name: Solar panels - mass vs power
+      type: scatter
+      x: spacecraft.solar.mass
+      y: spacecraft.solar.power
+      colour: spacecraft.solar.efficiency
+      log: xy
+    - name: Radiators - mass vs heat rejected
+      type: scatter
+      x: spacecraft.thermal.mass
+      y: spacecraft.thermal.capacity
+      colour: spacecraft.thermal.temperature
+      log: xy
+    - name: Compute power vs spacecraft mass
+      type: scatter
+      x: spacecraft.totals.mass
+      y: spacecraft.compute.power
+      colour: spacecraft.compute.racks
+      log: xyc

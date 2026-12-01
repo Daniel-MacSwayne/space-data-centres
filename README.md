@@ -4,55 +4,90 @@ How much does a GPU-hour cost when the data centre is a spacecraft in orbit, and
 
 **Live explorer: https://daniel-macswayne.github.io/space-data-centres/**
 
-This is a Monte Carlo model of solar-powered AI compute in a dawn-dusk sun-synchronous orbit. Each sample is one spacecraft design: solar arrays power GPU racks (Vera Rubin NVL72-class), radiators sized to the heat load reject it, and Starship launches it. The model works out the upfront cost, GPU-hours delivered over the mission life, and the average cost per GPU-hour, then compares them with an equivalent ground data centre.
+A month-by-month Monte Carlo simulation of solar-powered AI compute in a dawn-dusk sun-synchronous orbit. Each sample is one spacecraft: its parameters are drawn from ranges, it is designed at month 0 (solar arrays sized → racks fill the power budget → radiators sized to the heat → structure), launched on Starship, then stepped through its life one month at a time: solar degradation, GPU failures, falling GPU-hour prices, revenue, running costs and discounting. A ground data centre with the same compute runs through the same months for comparison.
 
-## The explorer
+## How it fits together
 
-- **Settings (left):** every input is either fixed or sampled from a range (linear or log). Changes recompute instantly in the browser.
-- **Plot:** choose any variables for the X, Y and Z axes and colour. Click a point to see its full configuration, where its GPU-hour cost comes from, and which inputs move it most.
-- **Preset views:** ready-made plots, mostly of GPU-hour cost against each driver.
-- **Model equations tab:** every equation in the model, with explanations and the matching variable names in the code.
-- Views can be saved, downloaded and shared; plotted points can be exported to CSV.
-
-## Repository layout
+All logic is in Python. The website runs that same Python in the browser with [Pyodide](https://pyodide.org), so there is one model and no duplication.
 
 | Path | What it is |
 |---|---|
-| `ai_data_centres.py` | The model in Python (NumPy). Run it to sample the design space and draw the example plots. |
-| `docs/` | The website (served by GitHub Pages). `model.js` is the same model in JavaScript. |
-| `docs/defaults.js` | Parameter ranges, labels and descriptions, **generated** from the Python. Do not edit by hand. |
-| `tools/export_web_defaults.py` | Regenerates `docs/defaults.js`; also defines the folder layout and descriptions. |
-| `tools/check_web_model.py` | Checks that the web defaults match the Python, and that the JS model gives identical results on random samples. |
+| `config/parameters.yaml` | Every input: label, unit, description, and a fixed value or a range to sample. The single source of defaults. |
+| `config/views.yaml` | Preset plots for the website. |
+| `spacedc/` | The Python model, laid out by subsystem (below). |
+| `index.html`, `web/` | The website: interface and plots only (JavaScript, Plotly). `web/worker.js` loads Pyodide and the package. |
+| `tests/` | Model tests. `python -m tests` (pytest also works). |
+| `legacy/` | The original one-shot model, kept as the reference the tests check the design against. |
 
-## Running the Python model
+### The Python package
 
-```bash
-pip install numpy matplotlib
-python ai_data_centres.py
+```
+spacedc/
+├── config.py          load the YAML, draw Monte Carlo samples
+├── spacecraft/        design at month 0
+│   ├── solar.py, thermal.py, compute.py, bus.py
+│   └── design.py      combines them into one spacecraft
+├── launch.py          spacecraft per launch, launch cost share
+├── capital.py         capital cost, space and ground
+├── operations.py      each month: degraded power, surviving GPUs, GPU-hours
+├── market.py          each month: GPU-hour price, discount factor
+├── ground.py          each month: the ground data centre
+├── finance.py         ledger of monthly cash flows → NPV, payback, break-even, breakdown
+├── history.py         monthly series for fan charts
+├── metrics.py         normalisers: per kg, per $, per GW, per launch, per GPU-hour …
+├── results.py         every result as a labelled variable
+├── simulation.py      the main loop
+└── web.py             the functions the website calls
 ```
 
-Edit the ranges in `INDEPENDENT_` at the top of the file. `Fixed_(value)` keeps a parameter constant; `Range_(min, max, 'lin' | 'log')` samples it.
+The main loop in `simulation.py` reads as:
 
-## Keeping the website in sync
-
-The Python file is the source of truth for parameter ranges. After changing it:
-
-```bash
-python tools/export_web_defaults.py   # regenerate docs/defaults.js
-python tools/check_web_model.py       # requires Node.js
+```python
+craft  = design_spacecraft(p)
+launch = plan_launch(craft, p)
+...
+for month in range(n_months):
+    clock  = get_clock(month, p)
+    market = get_market(p, clock)
+    power  = get_power(craft, p, clock)
+    ops    = get_space_operations(craft, power, p, clock)
+    space.record_month(clock, ops.gpu_hours, market, get_space_costs(craft, p, clock), ...)
+    ...
 ```
 
-If you change an equation, change it in both `ai_data_centres.py` and `docs/model.js` (and the Model equations tab in `docs/index.html`). The check fails if the two models disagree.
+## Running it
 
-To run both automatically before every commit:
+```bash
+pip install numpy pyyaml matplotlib
+python -m spacedc            # run the defaults and show a few plots
+python -m tests              # run the tests
+```
+
+From Python:
+
+```python
+from spacedc import run
+r = run(n=20000, overrides={'operations.lifetime': {'value': 7}})
+r.value('finance.space.cost_per_gpu_hour')
+r.normalised('capital.space.total', per='kg')       # capital cost per kg
+r.fan('space.cash', per='GW')                        # monthly percentiles
+```
+
+## The website locally
+
+Pyodide cannot load from `file://`, so serve the folder:
+
+```bash
+python -m http.server
+```
+
+then open http://localhost:8000.
+
+## Tests before every commit
 
 ```bash
 git config core.hooksPath .githooks
 ```
-
-## Viewing the site locally
-
-Open `docs/index.html` in a browser (it needs internet access for Plotly and KaTeX).
 
 ## Licence
 

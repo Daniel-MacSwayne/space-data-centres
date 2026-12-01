@@ -482,3 +482,29 @@ main { height: 100vh; overflow: hidden; }
   #info-popover { max-width: calc(100vw - 16px); }
   .credit { text-align: center; }
 }
+
+/* ================= v2: toolbar, plot types, controls ================= */
+.toolbar { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; margin-bottom: 8px; }
+.segmented { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.segmented button { border: none; border-radius: 0; padding: 5px 14px; background: #fff; }
+.segmented button + button { border-left: 1px solid var(--border); }
+.segmented button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.samples { display: flex; align-items: center; gap: 6px; }
+.samples label { font-weight: 600; }
+.samples input { width: 90px; font: inherit; padding: 3px; }
+.controls { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: flex-start; }
+.controls[hidden] { display: none; }
+.controls select { font: inherit; padding: 3px; }
+.axis-options { display: flex; align-items: center; gap: 8px; }
+.axis-options select.per { max-width: 200px; font-size: 12px; }
+#view-list li.view-group {
+  font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase;
+  letter-spacing: .04em; padding: 8px 6px 2px;
+}
+#details h3 { font-size: 13px; margin: 14px 0 2px; }
+#details .hint { font-size: 12px; margin: 0 0 4px; }
+#details details.folder > table { margin-left: 14px; width: calc(100% - 14px); }
+@media (max-width: 800px) {
+  .controls .axis { flex: 1 1 100%; }
+  .axis-options select.per { max-width: none; flex: 1; }
+}
