@@ -334,10 +334,31 @@
     };
     const pick = (v) => { close(); onPick(v); refresh(); };
 
+    // Place a menu as a fixed box fully inside the window: beside its anchor
+    // (or below the button), moved up/left if needed, never taller than the
+    // window, scrolling inside when it is long.
+    function place(menuEl, anchor, beside) {
+      if (PHONE) return;
+      const a = anchor.getBoundingClientRect();
+      menuEl.style.position = 'fixed';
+      menuEl.style.margin = '0';
+      menuEl.style.maxHeight = (innerHeight - 16) + 'px';
+      menuEl.style.overflowY = 'auto';
+      menuEl.style.left = '0px';
+      menuEl.style.top = '0px';
+      const w = menuEl.offsetWidth, h = Math.min(menuEl.scrollHeight, innerHeight - 16);
+      let left = beside ? a.right + 2 : a.left;
+      if (beside && left + w > innerWidth - 8) left = a.left - w - 2;    // open to the left instead
+      left = Math.max(8, Math.min(left, innerWidth - w - 8));
+      let top = beside ? a.top - 4 : a.bottom + 2;
+      top = Math.max(8, Math.min(top, innerHeight - h - 8));
+      menuEl.style.left = left + 'px';
+      menuEl.style.top = top + 'px';
+    }
+
     function flip(li) {
       const sub = li.querySelector(':scope > .cascade-menu');
-      sub.classList.remove('flip');
-      if (!PHONE && sub.getBoundingClientRect().right > innerWidth - 8) sub.classList.add('flip');
+      if (li.classList.contains('open')) place(sub, li, true);
     }
 
     function menu(node, top) {
@@ -391,17 +412,14 @@
       if (opening) {
         root.classList.add('open');
         // Fixed overlay at the button, so a scrolling panel cannot clip it
-        if (!PHONE) {
-          const top = root.querySelector(':scope > .cascade-menu');
-          const r = button.getBoundingClientRect();
-          Object.assign(top.style, { position: 'fixed', left: r.left + 'px', top: (r.bottom + 2) + 'px',
-                                     marginTop: '0' });
-        }
+        place(root.querySelector(':scope > .cascade-menu'), button, false);
       } else close();
     });
     document.addEventListener('click', (e) => { if (!root.contains(e.target)) close(); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
-    document.getElementById('settings').addEventListener('scroll', close);
+    document.getElementById('settings').addEventListener('scroll', (e) => {
+      if (!root.contains(e.target)) close();
+    });
     refresh();
     root.refresh = refresh;
     return root;
@@ -1079,7 +1097,7 @@
     const saved = document.getElementById('saved');
     saved.innerHTML = '';
     const list = savedViews();
-    if (!list.length) saved.innerHTML = '<li class="hint">None yet. Use "Save view" under the plot.</li>';
+    if (!list.length) saved.innerHTML = '<li class="hint">None yet. Use "Save view" below.</li>';
     list.forEach((v, i) => saved.append(viewItem(v.name, () => applySavedView(v), () => {
       const l = savedViews();
       l.splice(i, 1);

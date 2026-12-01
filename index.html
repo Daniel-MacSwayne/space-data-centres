@@ -44,16 +44,14 @@
         <input id="samples" type="number" min="100" step="1000" value="10000" aria-label="Samples">
         <button id="resample" type="button" title="Draw a new set of random samples (new seed)">Resample</button>
       </div>
-      <h2>Analysis</h2>
+    </details>
+
+    <details class="section" id="section-analysis">
+      <summary>Analysis</summary>
+      <p class="hint">Click a point on a scatter plot to analyse that sample, or:</p>
       <button id="analyse-cheapest" type="button" class="primary wide">Analyse cheapest GPU-hour</button>
       <button id="show-drivers" type="button" class="wide">What drives the cost?</button>
-      <h2>Views and data</h2>
-      <div class="action-grid">
-        <button id="save-view" type="button">Save view</button>
-        <button id="download-view" type="button">Download settings</button>
-        <label class="file-button">Load settings…<input id="load-view" type="file" accept=".json,application/json" hidden></label>
-        <button id="export-points" type="button">Export data (.csv)</button>
-      </div>
+      <button id="export-points" type="button" class="wide">Export plotted data (.csv)</button>
     </details>
 
     <details class="section" id="section-presets">
@@ -63,6 +61,11 @@
         <h2>Saved views</h2>
         <ul id="saved"></ul>
       </section>
+      <div class="action-grid">
+        <button id="save-view" type="button">Save view</button>
+        <button id="download-view" type="button">Download settings</button>
+        <label class="file-button">Load settings…<input id="load-view" type="file" accept=".json,application/json" hidden></label>
+      </div>
     </details>
   </aside>
 
