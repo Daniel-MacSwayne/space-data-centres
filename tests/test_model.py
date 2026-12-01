@@ -1,0 +1,196 @@
+"""Model tests: design matches the original model exactly, and the monthly
+finance reduces to simple closed forms when nothing changes over time."""
+import runpy
+from functools import lru_cache
+from pathlib import Path
+
+import numpy as np
+
+from spacedc import run
+from spacedc.config import load_config, sample_parameters
+from spacedc.simulation import simulate
+
+ROOT = Path(__file__).resolve().parent.parent
+
+# Original variable name -> new parameter name
+LEGACY_INPUTS = {
+    'flux_sun_': 'environment.solar_flux',
+    'flux_earth_IR_': 'environment.earth_ir_flux',
+    'albedo_earth_': 'environment.earth_albedo',
+    'albedo_terminator_factor_': 'environment.albedo_terminator_factor',
+    'area_solar_': 'spacecraft.solar.area',
+    'efficiency_solar_': 'spacecraft.solar.efficiency',
+    'degradation_solar_per_year_': 'spacecraft.solar.degradation_per_year',
+    'mass_solar_per_m2_': 'spacecraft.solar.mass_per_m2',
+    'cost_solar_per_m2_': 'spacecraft.solar.cost_per_m2',
+    'margin_radiator_': 'spacecraft.thermal.margin',
+    'temp_radiator_C_': 'spacecraft.thermal.temperature',
+    'faces_radiator_': 'spacecraft.thermal.faces',
+    'emissivity_radiator_': 'spacecraft.thermal.emissivity',
+    'absorptivity_solar_radiator_': 'spacecraft.thermal.solar_absorptivity',
+    'view_factor_earth_': 'spacecraft.thermal.earth_view_factor',
+    'mass_radiator_per_m2_': 'spacecraft.thermal.mass_per_m2',
+    'cost_radiator_per_m2_': 'spacecraft.thermal.cost_per_m2',
+    'delta_temp_exchanger_K_': 'spacecraft.thermal.exchanger_delta_T',
+    'fraction_pump_power_': 'spacecraft.thermal.pump_power_fraction',
+    'fraction_carnot_': 'spacecraft.thermal.carnot_fraction',
+    'power_rack_': 'spacecraft.compute.rack_power',
+    'GPUs_per_rack_': 'spacecraft.compute.gpus_per_rack',
+    'memory_GPU_rack_TB_': 'spacecraft.compute.rack_gpu_memory',
+    'memory_CPU_rack_TB_': 'spacecraft.compute.rack_cpu_memory',
+    'temp_rack_C_': 'spacecraft.compute.coolant_temperature',
+    'mass_rack_': 'spacecraft.compute.rack_mass',
+    'height_rack_': 'spacecraft.compute.rack_height',
+    'width_rack_': 'spacecraft.compute.rack_width',
+    'depth_rack_': 'spacecraft.compute.rack_depth',
+    'price_per_rack_': 'spacecraft.compute.rack_price',
+    'failure_GPU_per_year_space_': 'spacecraft.compute.gpu_failure_rate',
+    'power_overhead_': 'spacecraft.bus.overhead_power',
+    'mass_bus_': 'spacecraft.bus.bus_mass',
+    'cost_bus_per_kg_': 'spacecraft.bus.bus_cost_per_kg',
+    'fraction_structure_': 'spacecraft.bus.structure_fraction',
+    'cost_structure_per_kg_': 'spacecraft.bus.structure_cost_per_kg',
+    'price_per_launch_': 'launch.price',
+    'payload_per_launch_': 'launch.payload',
+    'diameter_fairing_': 'launch.fairing_diameter',
+    'length_fairing_': 'launch.fairing_length',
+    'packing_fairing_': 'launch.packing_fraction',
+    'fraction_insurance_': 'launch.insurance_rate',
+    'lifetime_years_': 'operations.lifetime',
+    'utilisation_': 'operations.utilisation',
+    'cost_operations_per_GW_year_': 'operations.operations_cost',
+    'price_GPU_hour_': 'market.gpu_hour_price',
+    'decline_price_GPU_hour_per_year_': 'market.price_decline',
+    'discount_rate_': 'market.discount_rate',
+    'margin_profit_': 'market.profit_margin',
+    'cost_facility_ground_per_GW_': 'ground.facility_cost',
+    'price_electricity_ground_per_kWh_': 'ground.electricity_price',
+    'PUE_ground_': 'ground.pue',
+}
+
+# Original result -> new result (must match exactly)
+LEGACY_DESIGN = {
+    'number_racks_': 'spacecraft.compute.racks',
+    'power_compute_': 'spacecraft.compute.power',
+    'fraction_cooling_power_': 'spacecraft.thermal.power_fraction',
+    'power_radiator_per_m2_': 'spacecraft.thermal.net_per_m2',
+    'area_radiator_': 'spacecraft.thermal.area',
+    'mass_spacecraft_': 'spacecraft.totals.mass',
+    'cost_spacecraft_': 'spacecraft.totals.cost',
+    'cost_spacecraft_hardware_': 'spacecraft.totals.hardware_cost',
+    'spacecraft_per_launch_': 'launch.spacecraft_per_launch',
+    'cost_launch_': 'launch.cost',
+    'cost_insurance_': 'capital.space.insurance',
+    'capex_spacecraft_': 'capital.space.total',
+}
+
+
+def set_parameter(p, name, value):
+    *path, leaf = name.split('.')
+    group = p
+    for key in path:
+        group = getattr(group, key)
+    setattr(group, leaf, value)
+    p.flat[name] = value
+
+
+@lru_cache()
+def legacy_and_new(k=2000):
+    """Run the original model, then the new model on the same inputs."""
+    legacy = runpy.run_path(str(ROOT / 'legacy' / 'ai_data_centres.py'))
+    V, N = legacy['V_'], legacy['N_SAMPLES_']
+    idx = np.random.default_rng(3).choice(N, k, replace=False)
+    at = lambda a: np.broadcast_to(a, (N,))[idx]          # noqa: E731
+
+    config = load_config()
+    p = sample_parameters(config, n=k, seed=0)
+    for old, new in LEGACY_INPUTS.items():
+        set_parameter(p, new, at(V[old]).astype(float))
+    return V, at, simulate(p, config)
+
+
+def close(a, b, rtol=1e-9):
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    same_nan = np.isnan(a) & np.isnan(b)
+    same_inf = np.isinf(a) & np.isinf(b) & (np.sign(a) == np.sign(b))
+    ok = np.isclose(a, b, rtol=rtol, atol=0) | same_nan | same_inf
+    return ok.all(), np.flatnonzero(~ok)[:5]
+
+
+def test_design_matches_original_model():
+    V, at, r = legacy_and_new()
+    for old, new in LEGACY_DESIGN.items():
+        ok, bad = close(at(V[old]), r.value(new))
+        assert ok, f'{new} differs from {old} at samples {bad}'
+
+
+def test_ground_capital_matches_original_model():
+    V, at, r = legacy_and_new()
+    expected = at(V['capex_ground_per_GW_']) * at(V['power_compute_']) / 1e9
+    ok, bad = close(expected, r.value('capital.ground.total'))
+    assert ok, f'ground capital differs at {bad}'
+
+
+def test_no_dynamics_gives_closed_form():
+    """With no degradation, failures, price decline or discounting, lifetime
+    totals are simply rate × lifetime."""
+    zero = {'value': 0.0}
+    r = run(n=500, seed=4, overrides={
+        'spacecraft.solar.degradation_per_year': zero,
+        'spacecraft.compute.gpu_failure_rate': zero,
+        'market.price_decline': zero,
+        'market.discount_rate': zero,
+    })
+    v = r.value
+    ok = r.valid
+    gpu_hours = (v('spacecraft.compute.gpus') * 8760 * v('operations.utilisation')
+                 * v('operations.lifetime'))
+    running = v('operations.operations_cost') * v('spacecraft.compute.power') / 1e9 \
+        * v('operations.lifetime')
+    expected = (v('capital.space.total') + running) / gpu_hours
+    assert close(expected[ok], v('finance.space.cost_per_gpu_hour')[ok], 1e-9)[0]
+    # No discounting: NPV = revenue − running costs − capital, both conventions
+    npv = v('finance.space.revenue') - v('finance.space.running_costs') - v('capital.space.total')
+    assert close(npv[ok], v('finance.space.npv')[ok], 1e-9)[0]
+    assert close(npv[ok], v('finance.space.npv_yearly')[ok], 1e-9)[0]
+
+
+def test_breakdown_adds_up():
+    r = run(n=2000, seed=5)
+    ok = r.valid
+    for site, parts in [('space', ['compute', 'solar', 'thermal', 'structure', 'bus',
+                                   'launch', 'insurance', 'operations']),
+                        ('ground', ['compute', 'facility', 'electricity', 'operations'])]:
+        total = sum(r.value(f'breakdown.{site}.{k}') for k in parts)
+        assert close(total[ok], r.value(f'finance.{site}.cost_per_gpu_hour')[ok], 1e-9)[0]
+
+
+def test_breakeven_price_gives_zero_npv():
+    """Re-running with the market price set to the break-even price gives NPV 0."""
+    r = run(n=200, seed=6)
+    ok = r.valid
+    price = r.value('finance.space.breakeven_price')
+    p = r.params
+    p.market.gpu_hour_price = price            # same samples, new price
+    from spacedc.simulation import simulate as sim
+    r2 = sim(p, r.config)
+    npv = r2.value('finance.space.npv')[ok]
+    assert np.all(np.abs(npv) < 1e-6 * r2.value('capital.space.total')[ok])
+    # Yearly convention too
+    p.market.gpu_hour_price = r.value('finance.space.breakeven_price_yearly')
+    r3 = sim(p, r.config)
+    npv_y = r3.value('finance.space.npv_yearly')[ok]
+    assert np.all(np.abs(npv_y) < 1e-6 * r3.value('capital.space.total')[ok])
+
+
+def test_fixing_one_parameter_keeps_other_samples():
+    a = run(n=50, seed=9)
+    b = run(n=50, seed=9, overrides={'market.gpu_hour_price': {'value': 8.0}})
+    assert np.array_equal(a.value('spacecraft.solar.area'), b.value('spacecraft.solar.area'))
+    assert np.array_equal(a.value('operations.lifetime'), b.value('operations.lifetime'))
+
+
+def test_every_result_has_a_label():
+    r = run(n=10, seed=7)
+    for name, var in r.variables.items():
+        assert var['label'], name

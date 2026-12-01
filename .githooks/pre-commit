@@ -1,7 +1,10 @@
 #!/bin/sh
-# Keep the web viewer in sync with the Python model before every commit.
+# Run the model tests before every commit.
 # Enable once per clone with:  git config core.hooksPath .githooks
-set -e
-python3 tools/export_web_defaults.py > /dev/null
-git add docs/defaults.js
-python3 tools/check_web_model.py
+for py in "$SPACEDC_PYTHON" python python3; do
+  if [ -n "$py" ] && "$py" -c "import numpy, yaml" 2>/dev/null; then
+    exec "$py" -W ignore -m tests
+  fi
+done
+echo "pre-commit: no Python with numpy and pyyaml found (set SPACEDC_PYTHON)" >&2
+exit 1
