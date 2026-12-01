@@ -38,10 +38,10 @@ simulation:
     unit: ''
     description: Seed for the random number generator, so a run can be reproduced.
     value: 1
-  build_horizon:
-    label: Longest build-out
+  duration:
+    label: Simulation duration
     unit: yr
-    description: Spacecraft that would launch later than this are not built, so very large fleets are cut off at the number that can be launched in time.
+    description: How long the business is simulated, from the first launch. Spacecraft are only launched if their whole life fits before the end.
     value: 30
 
 environment:
@@ -315,7 +315,7 @@ fleet:
     label: Fleet size
     bounds: [1, .inf]
     unit: spacecraft
-    description: Number of identical spacecraft built and launched together. Totals are for the whole fleet; learning curves make larger fleets cheaper per spacecraft.
+    description: Constellation size - the number of spacecraft kept in service. The fleet is built up at the launch rate, then retired or lost spacecraft are replaced. Totals are for every spacecraft built over the simulation.
     range: [1, 1000000]
     scale: log
     integer: true
@@ -323,13 +323,13 @@ fleet:
     label: Manufacturing learning rate
     bounds: [0.5, 1]
     unit: ''
-    description: Wright's law - each doubling of the number built cuts the unit cost of everything manufactured (solar panels, radiators, structure, bus and racks, assuming a vertically integrated supply chain) to this fraction (0.85 = 15 % cheaper). 1 = no learning.
+    description: Wright's law - each doubling of the cumulative number built cuts the unit cost of everything manufactured (solar panels, radiators, structure, bus and racks, assuming a vertically integrated supply chain) to this fraction (0.85 = 15 % cheaper). Later spacecraft, including replacements, are cheaper. 1 = no learning.
     range: [0.80, 0.95]
   launch_learning_rate:
     label: Launch learning rate
     bounds: [0.5, 1]
     unit: ''
-    description: Each doubling of the number of launches cuts the launch price to this fraction. 1 = no learning.
+    description: Each doubling of the cumulative number of launches cuts the launch price to this fraction. 1 = no learning.
     range: [0.85, 1.0]
   spacecraft_loss_rate:
     label: Spacecraft loss rate
@@ -370,7 +370,7 @@ operations:
   lifetime:
     label: Lifetime
     unit: yr
-    description: Mission life for space and ground. The final month may be partial.
+    description: Service life of one spacecraft (and of the equivalent ground hardware). Separate from the simulation duration; retired spacecraft are replaced.
     range: [3, 10]
   utilisation:
     label: GPU utilisation

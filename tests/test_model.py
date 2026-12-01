@@ -126,14 +126,14 @@ def test_design_matches_original_model():
         assert ok, f'{new} differs from {old} at samples {bad}'
 
 
-def test_single_spacecraft_capital():
-    """A fleet of one pays for a whole launch (the original model charged
-    only its share of one), otherwise capital cost is unchanged."""
+def test_capital_without_learning_matches_original_model():
+    """With no learning, each spacecraft costs its hardware plus its share of a
+    launch, plus insurance - as in the original model."""
     V, at, r = legacy_and_new()
     fits = at(V['spacecraft_per_launch_']) >= 1
-    insured = at(V['cost_spacecraft_']) + at(V['price_per_launch_'])
-    expected = insured * (1 + at(V['fraction_insurance_']))
-    ok, bad = close(expected[fits], r.value('capital.space.total')[fits])
+    built = r.value('deployment.built') > 0
+    ok, bad = close(at(V['capex_spacecraft_'])[fits & built],
+                    r.value('capital.space.total')[fits & built])
     assert ok, f'capital differs at {bad}'
 
 
@@ -149,7 +149,7 @@ def test_learning_factor_matches_exact_sum():
 def test_fleet_totals_and_normalisation():
     r = run(n=300, seed=8)
     ok = r.valid
-    size = r.value('deployment.fleet_size')
+    size = r.value('deployment.built')
     total, _, _ = r.normalised('capital.space.total', 'none')
     per_craft, _, _ = r.normalised('capital.space.total', 'spacecraft')
     assert close(total[ok], (r.value('capital.space.total') * size)[ok])[0]
@@ -157,8 +157,8 @@ def test_fleet_totals_and_normalisation():
     # Intensive results are not changed by normalising
     c, _, _ = r.normalised('finance.space.cost_per_gpu_hour', 'kg')
     assert close(c[ok], r.value('finance.space.cost_per_gpu_hour')[ok])[0]
-    # Bigger fleets are cheaper per spacecraft (learning)
-    assert np.all(r.value('capital.space.manufacturing_factor')[size > 1] < 1)
+    # Building more than one spacecraft brings the average cost down (learning)
+    assert np.all(r.value('capital.space.manufacturing_factor')[ok & (size > 1.5)] < 1)
     # Fleet capital spent = per-spacecraft capital × spacecraft built
     assert close(r.value('finance.space.capital')[ok], total[ok], 1e-9)[0]
 

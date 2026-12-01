@@ -34,3 +34,12 @@ def launches_needed(fleet_size, spacecraft_per_launch):
     """Whole launches for the fleet (the last may be part-empty)."""
     with np.errstate(divide='ignore', invalid='ignore'):
         return np.ceil(safe_divide(fleet_size, spacecraft_per_launch))
+
+
+def cumulative_learning(count, rate, floor=0.0):
+    """Σ unit cost factors for the first `count` units (fractional counts allowed).
+
+    Below one unit the factor is 1, so cost is linear in the count."""
+    count = np.asarray(count, dtype=float)
+    whole = np.maximum(count, 1)
+    return np.where(count < 1, count, whole * average_learning_factor(whole, rate, floor))

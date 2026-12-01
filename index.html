@@ -23,6 +23,12 @@
     </header>
     <div id="parameters"></div>
     <section id="actions">
+      <h2>Graph</h2>
+      <div id="plot-type" class="graph-buttons" role="group" aria-label="Graph type">
+        <button type="button" data-type="scatter" aria-pressed="true">Scatter</button>
+        <button type="button" data-type="fan" aria-pressed="false">Over time</button>
+        <button type="button" data-type="histogram" aria-pressed="false">Histogram</button>
+      </div>
       <h2>Analysis</h2>
       <button id="analyse-cheapest" type="button" class="primary">Analyse cheapest GPU-hour</button>
       <button id="show-drivers" type="button">What drives the cost?</button>
@@ -54,11 +60,6 @@
 
     <div id="tab-explorer" class="tab">
       <div class="toolbar">
-        <div id="plot-type" class="segmented" role="group" aria-label="Plot type">
-          <button type="button" data-type="scatter" aria-pressed="true">Scatter</button>
-          <button type="button" data-type="fan" aria-pressed="false">Over time</button>
-          <button type="button" data-type="histogram" aria-pressed="false">Histogram</button>
-        </div>
         <div class="samples">
           <label for="samples">Samples</label>
           <input id="samples" type="number" min="100" step="1000" value="10000">
@@ -68,11 +69,8 @@
       <section id="controls-scatter" class="controls"></section>
       <section id="controls-fan" class="controls" hidden></section>
       <section id="controls-hist" class="controls" hidden></section>
-      <p id="status" role="status">Starting…</p>
       <div id="plot"></div>
-      <section id="views">
-        <p class="hint">Click a point to see its cost breakdown, cash flow over time and what drives it.</p>
-      </section>
+      <p id="status" role="status">Starting…</p>
     </div>
 
     <div id="tab-model" class="tab" hidden>
@@ -111,18 +109,19 @@
         <h2>4. Each month \(m\)</h2>
         <p>The simulation steps through calendar months from the first launch. Each month it launches that month's spacecraft, ages every spacecraft already in orbit, retires those at the end of their life, and records the cash flows.</p>
         <table class="eq">
-          <tr><td>\[N_m = \min\!\big(r_m\,n,\ N - \textstyle\sum_{k<m} N_k\big), \quad r_m = r_0 + (r_\text{max} - r_0)\min\!\left(\tfrac{m}{12\,T_\text{ramp}}, 1\right)\]</td><td>Spacecraft launched this month: launches per month ramp linearly from \(r_0\) to \(r_\text{max}\) over the ramp-up time, \(n\) spacecraft per launch, until the fleet \(N\) is complete (or the longest build-out is reached).</td><td><code>deployment.schedule</code></td></tr>
+          <tr><td>\[N_m = \min\!\big(r_m\,n,\ N_\text{target} - S_m\big), \quad r_m = r_0 + (r_\text{max} - r_0)\min\!\left(\tfrac{m}{12\,T_\text{ramp}}, 1\right)\]</td><td>Spacecraft launched this month: enough to bring the spacecraft in service \(S_m\) up to the constellation size (building up, then replacing retired or lost spacecraft), limited by the launch rate (ramping from \(r_0\) to \(r_\text{max}\)) × \(n\) spacecraft per launch. Only launched if a whole life fits before the end of the simulation (30 years).</td><td><code>deployment.launches_this_month</code></td></tr>
+          <tr><td>\[K_m = C_1 \big(F(B_m + N_m) - F(B_m)\big) + \text{price}\,\big(F(L_m + \tfrac{N_m}{n}) - F(L_m)\big)\]</td><td>Capital this month (plus insurance): learning on cumulative production. \(F(k) = \sum_{j\le k} \max(j^{\log_2 R}, \text{floor})\), \(B_m\) spacecraft and \(L_m\) launches so far, \(C_1\) the first spacecraft's cost. Later spacecraft are cheaper.</td><td><code>capital.Builder.build</code></td></tr>
           <tr><td>\[\text{age } a = m - c, \qquad \text{in service while } a < 12\,T\]</td><td>A spacecraft launched in month \(c\) is \(a\) months old; it serves until the end of its life \(T\) years (the last month may be partial).</td><td><code>operations.Fleet.step</code></td></tr>
           <tr><td>\[\rho(a) = \min\!\left(\frac{\max(P_s q_\delta^{a} - P_\text{oh},0)}{(1+f_\text{cool})P_c},1\right) q_\lambda^{a} q_s^{a}\]</td><td>Fraction of a spacecraft's racks earning at age \(a\): monthly solar degradation \(q_\delta = (1-\delta)^{1/12}\), GPU survival \(q_\lambda = (1-\lambda)^{1/12}\) and spacecraft survival \(q_s = (1-s)^{1/12}\).</td><td><code>operations.Ageing</code></td></tr>
           <tr><td>\[H_m = \sum_{\text{cohorts}} N_c\, \rho(m-c)\, G N_\text{racks} \times 730 \times u\]</td><td>Fleet GPU-hours this month. The fleet is held as running totals that decay by the monthly factors, so every spacecraft is aged in one step; cohorts move between totals when they start being throttled or retire.</td><td><code>operations.Fleet</code></td></tr>
           <tr><td>\[p_m = p_0 (1-d)^{m/12}\]</td><td>Market GPU-hour price this month (the same for every spacecraft in orbit, and for the ground).</td><td><code>market.get_market</code></td></tr>
-          <tr><td>\[\pi_m = H_m p_m - o_m - N_m K\]</td><td>Net cash: revenue, minus running costs (operations, plus electricity on the ground), minus the capital of the spacecraft launched this month.</td><td><code>finance.Ledger.record_month</code></td></tr>
+          <tr><td>\[\pi_m = H_m p_m - o_m - K_m\]</td><td>Net cash: revenue, minus running costs (operations, plus electricity on the ground), minus the capital of the spacecraft launched this month.</td><td><code>finance.Ledger.record_month</code></td></tr>
           <tr><td colspan="3">The ground data centre is built on the same schedule with the same compute, at list rack prices, and runs every GPU until the end of its life.</td></tr>
         </table>
 
         <h2>5. Lifetime results</h2>
         <table class="eq">
-          <tr><td>\[c_\text{GPUh} = \frac{\sum_m N_m K + \sum_m o_m}{\sum_m H_m}\]</td><td><strong>Cost per GPU-hour</strong>, the main target: total cost of ownership over lifetime GPU-hours.</td><td><code>finance.space.cost_per_gpu_hour</code></td></tr>
+          <tr><td>\[c_\text{GPUh} = \frac{\sum_m K_m + \sum_m o_m}{\sum_m H_m}\]</td><td><strong>Cost per GPU-hour</strong>, the main target: total cost of ownership over lifetime GPU-hours.</td><td><code>finance.space.cost_per_gpu_hour</code></td></tr>
           <tr><td>\[\text{NPV} = \sum_m \pi_m D_m\]</td><td>Net present value, monthly discounting. A yearly version sums each year's cash and discounts at year ends, \((1+i)^{-(k+1)}\).</td><td><code>finance.*.npv</code>, <code>npv_yearly</code></td></tr>
           <tr><td>\[p^* = \frac{K + \sum_m o_m D_m}{\sum_m h_m (1-d)^t D_m}\]</td><td>Break-even starting price (NPV = 0). Customer price = \(p^*/(1-\text{margin})\). Also given with yearly discounting.</td><td><code>finance.*.breakeven_price</code></td></tr>
           <tr><td>\[\textstyle\sum_{m' \le m} \pi_{m'} \ge K\]</td><td>Payback: the month (interpolated) when cumulative net cash covers the capital cost.</td><td><code>finance.*.payback</code></td></tr>

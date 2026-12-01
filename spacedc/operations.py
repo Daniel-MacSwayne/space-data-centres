@@ -77,8 +77,8 @@ class FleetMonth:
                                 'Power drawn by the running racks.', basis='fleet')
     gpu_hours: object = out('GPU-hours sold', 'GPU-h', 'GPU-hours sold this month.', basis='fleet')
     active: object = out('Spacecraft in their service life', 'spacecraft',
-                         'Launched and not retired (including any lost); sets running costs.',
-                         basis='fleet')
+                         'Launched and not retired, including any lost (the ground equivalent '
+                         'runs all of these).', basis='fleet')
 
 
 class Fleet:
@@ -97,10 +97,9 @@ class Fleet:
 
     POOLS = ('count', 'craft', 'solar', 'full', 'part', 'part_deg')
 
-    def __init__(self, ageing, launches):
+    def __init__(self, ageing, n_months, n):
         self.g = ageing
-        self.launches = launches                  # spacecraft launched each month (months × samples)
-        n = launches.shape[1]
+        self.launches = np.zeros((n_months, n))   # filled in as spacecraft are launched
         for name in self.POOLS:
             setattr(self, name, np.zeros(n))
         self.launched_total = np.zeros(n)
@@ -112,9 +111,10 @@ class Fleet:
         ok = np.isfinite(c) & (c >= 0) & (c < len(self.launches))
         return np.where(ok, self.launches[np.where(ok, c, 0).astype(int), self.cols], 0.0)
 
-    def step(self, month):
-        """Age the fleet one month, add launches, move cohorts between pools,
-        retire, and return what the fleet does this month."""
+    def step(self, month, launch_rule):
+        """Age the fleet one month, retire, launch (launch_rule decides how
+        many from the spacecraft still in service), and return what the fleet
+        does this month."""
         a = self.g
         q_compute = a.q_craft * a.q_gpu
         if month > 0:                             # everything already in orbit ages
@@ -124,11 +124,6 @@ class Fleet:
             self.part *= q_compute
             self.part_deg *= q_compute * a.q_degrade
 
-        # New launches (age 0)
-        new = self.launches[month] if month < len(self.launches) else np.zeros_like(self.count)
-        self.launched_total += new
-        for name in ('count', 'craft', 'solar', 'full'):
-            getattr(self, name)[:] += new
 
         # Cohorts starting to be throttled, or going dark (before they retire)
         moving = np.where(a.throttle_age < a.retire_age, self.cohort(month, a.throttle_age), 0)
@@ -160,6 +155,13 @@ class Fleet:
         for name in self.POOLS:
             pool = getattr(self, name)
             pool[pool < tiny] = 0
+
+        # Launch: top the constellation back up (age 0 this month)
+        new = launch_rule(month, self.craft.copy())     # spacecraft still in service
+        self.launches[month] = new
+        self.launched_total += new
+        for name in ('count', 'craft', 'solar', 'full'):
+            getattr(self, name)[:] += new
 
         # This month's totals
         running = self.full + safe_divide(a.solar0 * self.part_deg - a.overhead * self.part,

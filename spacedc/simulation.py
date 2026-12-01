@@ -37,37 +37,40 @@ def simulate(p, config, record=True):
         return _simulate(p, config, record)
 
 
-def build_horizon_months(config):
-    return int(round(config['simulation']['build_horizon']['value'] * 12))
+def duration_months(config):
+    return int(round(config['simulation']['duration']['value'] * 12))
 
 
 def _simulate(p, config, record=True):
-    # ---- Design one spacecraft and plan the build-out (t = 0) ----
+    # ---- Design one spacecraft (t = 0) ----
     craft = design_spacecraft(p)
     launch = plan_launch(craft, p)
-    launches, deploy = deployment_.schedule(p, launch.spacecraft_per_launch,
-                                            build_horizon_months(config))
-    space_capital = capital_.space_capital(craft, launch, p, deploy.fleet_size)
     ground_capital = capital_.ground_capital(craft, p)
 
+    n_months = duration_months(config)
     ageing = operations.Ageing(craft, p)
-    fleet = operations.Fleet(ageing, launches)
+    fleet = operations.Fleet(ageing, n_months, p.n)
+    builder = capital_.Builder(craft, launch, p)
     space = finance.Ledger(p.n, p.market.discount_rate)
     earth = finance.Ledger(p.n, p.market.discount_rate)
-
-    last_launch = np.flatnonzero(launches.any(axis=1))
-    n_months = (last_launch[-1] + 1 if len(last_launch) else 1) + int(np.ceil(np.max(ageing.life_months)))
     history = History(n_months, p.n) if record else None
+    in_service = np.zeros((n_months, p.n))
+
+    def launch_rule(month, still_in_service):
+        """Top the constellation up, within the launch rate, if a full life fits."""
+        return deployment_.launches_this_month(p, month, launch.spacecraft_per_launch,
+                                               still_in_service, ageing.life_months, n_months)
 
     # ---- Monthly time steps ----
     for month in range(n_months):
-        state = fleet.step(month)                          # launch, age, retire
+        state = fleet.step(month, launch_rule)          # age, retire, launch
         profile, mkt = market.get_market(p, month)
+        in_service[month] = state.in_service
 
         space_month = space.record_month(
-            month, capital=state.launched * space_capital.total, gpu_hours=state.gpu_hours,
+            month, capital=builder.build(state.launched), gpu_hours=state.gpu_hours,
             price=mkt.gpu_hour_price, price_profile=profile,
-            costs=ground.space_costs(craft, p, state.active))
+            costs=ground.space_costs(craft, p, state.in_service))
         ground_month = earth.record_month(
             month, capital=state.launched * ground_capital.total,
             gpu_hours=ground.ground_gpu_hours(craft, p, state.active),
@@ -78,6 +81,8 @@ def _simulate(p, config, record=True):
             history.record(month, fleet=state, market=mkt, space=space_month, ground=ground_month)
 
     # ---- Results ----
+    deploy = deployment_.summarise(fleet.launches, in_service, launch.spacecraft_per_launch, p)
+    space_capital = builder.summarise()
     space_life = space.summarise(p.market.profit_margin)
     ground_life = earth.summarise(p.market.profit_margin)
     return Results(
@@ -87,8 +92,8 @@ def _simulate(p, config, record=True):
         finance=finance.Finance(space=space_life, ground=ground_life,
                                 comparison=finance.compare(space_life, ground_life)),
         breakdown=finance.Breakdown(
-            space=finance.space_breakdown(craft, space_capital, space, deploy.fleet_size),
-            ground=finance.ground_breakdown(ground_capital, earth, deploy.fleet_size)),
+            space=finance.space_breakdown(craft, space_capital, space, deploy.built),
+            ground=finance.ground_breakdown(ground_capital, earth, deploy.built)),
         history=history,
     )
 

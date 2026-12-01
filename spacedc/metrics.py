@@ -17,17 +17,17 @@ from .core import safe_divide
 
 def _fleet(r, name):
     """Fleet total of a per-spacecraft result (fleet actually built)."""
-    return r.value(name) * r.value('deployment.fleet_size')
+    return r.value(name) * r.value('deployment.built')
 
 
 # key: (label, unit, function of Results -> fleet-total divisor)
 NORMALISERS = {
     'none': ('Fleet Total', '', lambda r: 1.0),
-    'spacecraft': ('per Spacecraft', '', lambda r: r.value('deployment.fleet_size')),
+    'spacecraft': ('per Spacecraft', '', lambda r: r.value('deployment.built')),
     'kg': ('per kg of Spacecraft', 'kg', lambda r: _fleet(r, 'spacecraft.totals.mass')),
     'capital': ('per $ of Capital', '$', lambda r: _fleet(r, 'capital.space.total')),
     'GW': ('per GW of Compute', 'GW', lambda r: _fleet(r, 'spacecraft.compute.power') / 1e9),
-    'launch': ('per Launch', 'launch', lambda r: r.value('capital.space.launches')),
+    'launch': ('per Launch', 'launch', lambda r: r.value('deployment.launches')),
     'rack': ('per Rack', 'rack', lambda r: _fleet(r, 'spacecraft.compute.racks')),
     'GPU': ('per GPU', 'GPU', lambda r: _fleet(r, 'spacecraft.compute.gpus')),
     'GPU_hour': ('per GPU-hour Sold', 'GPU-h', lambda r: r.value('finance.space.gpu_hours')),
@@ -44,7 +44,7 @@ def divide_units(unit, per_unit):
 
 def fleet_total(results, values, basis):
     if basis == 'spacecraft':
-        return values * results.value('deployment.fleet_size')
+        return values * results.value('deployment.built')
     return values
 
 
