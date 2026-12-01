@@ -516,3 +516,11 @@ main { height: 100vh; overflow: hidden; }
 .action-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .action-grid > * { text-align: center; font-size: 13px; }
 select.per:disabled { opacity: .5; }
+
+/* Inputs green, results blue, everywhere */
+details.param > summary .name { color: var(--input); }
+#details tr.input td:first-child { color: var(--input); }
+#details tr.result td:first-child { color: var(--result); }
+#details tr.input td:first-child::after { content: none; }
+.basis { color: var(--muted); font-size: 11px; font-weight: normal; white-space: nowrap; }
+.controls select { color: var(--result); }

@@ -3,6 +3,7 @@
 Every result has a basis:
   spacecraft  value for one (average) spacecraft; fleet total = value × fleet size
   fleet       already a fleet total (e.g. number of launches)
+  rack        a property of one rack (not normalised)
   intensive   a rate, ratio or price; the same however it is counted, so it is
               never normalised
 'None' (the default) gives the fleet total. Other normalisers divide the fleet
@@ -49,7 +50,7 @@ def fleet_total(results, values, basis):
 
 def _apply(results, values, meta, per):
     basis = meta.get('basis', 'intensive')
-    if basis == 'intensive' or per not in NORMALISERS:
+    if basis not in ('spacecraft', 'fleet') or per not in NORMALISERS:
         return values, meta['label'], meta['unit']
     total = fleet_total(results, values, basis)
     per_label, per_unit, divisor = NORMALISERS[per]
@@ -69,4 +70,4 @@ def normalise_series(results, series, per='none'):
 
 
 def can_normalise(meta):
-    return meta.get('basis', 'intensive') != 'intensive'
+    return meta.get('basis', 'intensive') in ('spacecraft', 'fleet')

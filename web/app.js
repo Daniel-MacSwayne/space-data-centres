@@ -93,7 +93,7 @@
   function infoHTML(name) {
     const v = VARS[name];
     if (!v) return `<strong>${label(name)}</strong>`;
-    return `<strong>${v.label}</strong><p>${v.description || ''}</p>`
+    return `<strong style="color:${v.input ? '#1a7f37' : '#1f5fae'}">${v.label}</strong><p>${v.description || ''}</p>`
       + `<p class="code">${v.input ? 'Input' : 'Result'}${v.unit ? ' · ' + v.unit : ''}`
       + ` · code: <code>${name}</code></p>`;
   }
@@ -586,6 +586,12 @@
   // ==================================================================
 
   const BLUE = '#1f5fae';
+  const INPUT_COLOUR = '#1a7f37';      // inputs you set
+  const OUTPUT_COLOUR = '#1f5fae';     // calculated results
+  const isInput = (name) => !!(VARS[name] || {}).input;
+  const varColour = (name) => (isInput(name) ? INPUT_COLOUR : OUTPUT_COLOUR);
+  const BASIS_TAG = { spacecraft: 'per spacecraft', fleet: 'fleet total', rack: 'per rack' };
+  const basisTag = (name) => BASIS_TAG[(VARS[name] || {}).basis] || '';
   const ORANGE = '#c4570f';
   const COLORSCALE = [[0, '#c6dbef'], [0.5, '#4a8bc9'], [1, '#08306b']];
   const BASE_LAYOUT = () => ({
@@ -637,7 +643,8 @@
     const marker = { size: is3D ? 3 : 5, opacity: 0.6, color: BLUE };
     if (ax.c) {
       let c = ax.c.values;
-      const colorbar = { title: { text: withUnit(ax.c.label, ax.c.unit), side: 'right' }, thickness: 14 };
+      const colorbar = { title: { text: withUnit(ax.c.label, ax.c.unit), side: 'right',
+                                  font: { color: varColour(state.axes.c.name) } }, thickness: 14 };
       if (state.axes.c.log) {
         c = c.map(Math.log10);
         let lo = Infinity, hi = -Infinity;
@@ -658,7 +665,11 @@
 
     const layout = BASE_LAYOUT();
     layout.uirevision = used.map((a) => state.axes[a].name + state.axes[a].per + state.axes[a].log).join('|');
-    const style = (a) => axisStyle(withUnit(ax[a].label, ax[a].unit), state.axes[a].log, ax[a].values);
+    const style = (a) => {
+      const st = axisStyle(withUnit(ax[a].label, ax[a].unit), state.axes[a].log, ax[a].values);
+      st.title.font = { color: varColour(state.axes[a].name) };
+      return st;
+    };
     if (is3D) layout.scene = { xaxis: style('x'), yaxis: style('y'), zaxis: style('z') };
     else { layout.xaxis = style('x'); layout.yaxis = style('y'); }
 
@@ -732,8 +743,9 @@
     layout.showlegend = !!cmp;
     layout.legend = { orientation: 'h', y: 1.08 };
     layout.xaxis = axisStyle('Years from launch', false);
-    const title = cmp ? main.label.replace(/, (space|ground)/i, '') : main.label;
+    const title = cmp ? main.label.replace(/, (space|ground)/i, '') : main.label;   // series are outputs
     layout.yaxis = Object.assign(axisStyle(withUnit(title, main.unit), false), { zeroline: true, zerolinecolor: '#5f6b76' });
+    layout.yaxis.title.font = { color: OUTPUT_COLOUR };
     Plotly.react(plotEl, traces, layout, CONFIG);
     setStatus(`${runText()} · median and 10–90 % / 25–75 % bands across valid samples`);
   }
@@ -750,6 +762,7 @@
     const x = h.log ? v.map(Math.log10) : v;
     const layout = BASE_LAYOUT();
     layout.xaxis = axisStyle(withUnit(d.label, d.unit), false);
+    layout.xaxis.title.font = { color: varColour(h.name) };
     if (h.log) {
       const lo = Math.floor(Math.log10(sorted[0])), hi = Math.ceil(Math.log10(sorted[sorted.length - 1]));
       const vals = [], text = [];
@@ -815,7 +828,8 @@
     const dl = document.createElement('dl');
     dl.className = 'plotted';
     for (const k of [...new Set(keys)]) dl.insertAdjacentHTML('beforeend',
-      `<dt>${withUnit(label(k), VARS[k].unit)}</dt><dd>${fmt(v[k])}</dd>`);
+      `<dt style="color:${varColour(k)}">${withUnit(label(k), VARS[k].unit)}`
+      + `${basisTag(k) ? ` <span class="basis">${basisTag(k)}</span>` : ''}</dt><dd>${fmt(v[k])}</dd>`);
     detailsBody.append(dl);
 
     if (!Number.isFinite(v[TARGET()])) {
@@ -836,7 +850,7 @@
         textposition: 'outside', cliponaxis: false, hovertemplate: '%{y}: %{x:.3g} $/GPU-h<extra></extra>' }],
         Object.assign({}, MINI, { margin: { l: 110, r: 80, t: 4, b: 30 },
           xaxis: { title: { text: 'Cost per GPU-hour ($/GPU-h)' }, gridcolor: '#e3e7eb', showline: true, linecolor: '#5f6b76' },
-          yaxis: { automargin: true, showline: true, linecolor: '#5f6b76' } }), MINI_CONFIG);
+          yaxis: { automargin: true, showline: true, linecolor: '#5f6b76', tickfont: { color: OUTPUT_COLOUR } } }), MINI_CONFIG);
 
       // Cash position over time
       detailsBody.insertAdjacentHTML('beforeend', '<h3>Cash position over time</h3>'
@@ -855,25 +869,33 @@
       // Sensitivity
       const rows = sens.slice(0, 12).reverse();
       detailsBody.insertAdjacentHTML('beforeend', '<h3>What moves it: each input ±10 %</h3>'
-        + '<p class="hint">Change in GPU-hour cost. Longest bars are the bottlenecks. Moves stop at '
-        + 'physical limits (e.g. a learning rate cannot exceed 1).</p>');
-      const c3 = miniChart(Math.max(180, 30 * rows.length + 80));
+        + '<p class="hint">Change in GPU-hour cost when each input is moved down or up 10 %. '
+        + '<span style="color:#2e9e4f">Green bars lower the cost</span>, '
+        + '<span style="color:#d1453b">red bars raise it</span>; hover to see which move. Longest bars are '
+        + 'the bottlenecks. Moves stop at physical limits (e.g. a learning rate cannot exceed 1).</p>');
+      const c3 = miniChart(Math.max(180, 30 * rows.length + 60));
       detailsBody.append(c3);
-      const finite = (x) => (Number.isFinite(x) ? x : null);
-      Plotly.newPlot(c3, [
-        // Both bars on the same row (overlaid). The +10 % bar is slightly
-        // narrower so it stays visible when both point the same way.
-        { type: 'bar', orientation: 'h', name: 'Input −10 %', y: rows.map((r) => label(r.name)),
-          x: rows.map((r) => finite(r.down)), marker: { color: '#9cc3ea' }, width: 0.8,
-          hovertemplate: 'Input −10 %: %{x:+.3g} %<extra></extra>' },
-        { type: 'bar', orientation: 'h', name: 'Input +10 %', y: rows.map((r) => label(r.name)),
-          x: rows.map((r) => finite(r.up)), marker: { color: BLUE }, width: 0.55,
-          hovertemplate: 'Input +10 %: %{x:+.3g} %<extra></extra>' },
-      ], Object.assign({}, MINI, { barmode: 'overlay', showlegend: true,
-        legend: { orientation: 'h', y: -0.22 }, margin: { l: 10, r: 10, t: 4, b: 70 },
+      const finite = (x) => (Number.isFinite(x) ? x : 0);
+      // Both moves of an input sit on the same row at the same height. The
+      // larger is drawn first so the smaller stays visible on top of it.
+      const LOWER = '#2e9e4f', RAISE = '#d1453b';
+      const pairs = rows.map((r) => {
+        const d = { label: 'Input −10 %', x: finite(r.down) };
+        const u = { label: 'Input +10 %', x: finite(r.up) };
+        return Math.abs(d.x) >= Math.abs(u.x) ? [d, u] : [u, d];
+      });
+      const bars = (which) => ({
+        type: 'bar', orientation: 'h', width: 0.75, y: rows.map((r) => label(r.name)),
+        x: pairs.map((pr) => pr[which].x), customdata: pairs.map((pr) => pr[which].label),
+        marker: { color: pairs.map((pr) => (pr[which].x < 0 ? LOWER : RAISE)),
+                  line: { color: '#fff', width: 1 } },
+        hovertemplate: '%{customdata}: %{x:+.3g} % GPU-hour cost<extra></extra>',
+      });
+      Plotly.newPlot(c3, [bars(0), bars(1)], Object.assign({}, MINI, {
+        barmode: 'overlay', margin: { l: 10, r: 10, t: 4, b: 40 },
         xaxis: { title: { text: 'Change in cost per GPU-hour (%)' }, ticksuffix: '%', gridcolor: '#e3e7eb',
                  zeroline: true, zerolinecolor: '#5f6b76', showline: true, linecolor: '#5f6b76' },
-        yaxis: { automargin: true } }), MINI_CONFIG);
+        yaxis: { automargin: true, tickfont: { color: INPUT_COLOUR } } }), MINI_CONFIG);
     }
 
     // Every variable, in folders
@@ -895,7 +917,9 @@
       }
       const tr = document.createElement('tr');
       if (VARS[name].input) tr.className = 'input';
-      tr.innerHTML = `<td>${withUnit(VARS[name].label, VARS[name].unit)} </td><td>${fmt(v[name])}</td>`;
+      tr.innerHTML = `<td>${withUnit(VARS[name].label, VARS[name].unit)}`
+        + `${basisTag(name) ? ` <span class="basis">${basisTag(name)}</span>` : ''} </td><td>${fmt(v[name])}</td>`;
+      tr.classList.add(VARS[name].input ? 'input' : 'result');
       tr.firstChild.append(infoButton(name));
       parent.table.append(tr);
     }
@@ -918,7 +942,8 @@
       y: top.map((r) => label(r.name)), x: top.map((r) => 100 * r.share),
       text: top.map((r) => `× ${fmt(r.range_factor)}`), textposition: 'outside', cliponaxis: false,
       hovertemplate: '%{y}: %{x:.3g} % of the spread<extra></extra>' }],
-      Object.assign({}, MINI, { margin: { l: 10, r: 60, t: 4, b: 30 }, yaxis: { automargin: true },
+      Object.assign({}, MINI, { margin: { l: 10, r: 60, t: 4, b: 30 },
+        yaxis: { automargin: true, tickfont: { color: INPUT_COLOUR } },
         xaxis: { ticksuffix: '%', gridcolor: '#e3e7eb', title: { text: 'Share of spread in cost per GPU-hour (%)' },
                  showline: true, linecolor: '#5f6b76' } }), MINI_CONFIG);
   }

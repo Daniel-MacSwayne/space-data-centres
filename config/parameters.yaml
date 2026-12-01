@@ -174,21 +174,25 @@ spacecraft:
     label: Compute racks
     rack_power:
       label: Rack power
+      basis: rack
       unit: W
       description: Electrical power drawn by one rack (Vera Rubin NVL72-class ~190-230 kW).
       range: [190000, 230000]
     gpus_per_rack:
       label: GPUs per rack
+      basis: rack
       unit: ''
       description: Number of GPUs in one rack.
       value: 72
     rack_gpu_memory:
       label: Rack GPU memory
+      basis: rack
       unit: TB
       description: GPU (HBM) memory per rack.
       value: 20.7
     rack_cpu_memory:
       label: Rack CPU memory
+      basis: rack
       unit: TB
       description: CPU memory per rack.
       value: 54
@@ -199,26 +203,31 @@ spacecraft:
       range: [35, 45]
     rack_mass:
       label: Rack mass
+      basis: rack
       unit: kg
       description: Mass of one rack.
       range: [1500, 2000]
     rack_height:
       label: Rack height
+      basis: rack
       unit: m
       description: Rack height.
       value: 2.3
     rack_width:
       label: Rack width
+      basis: rack
       unit: m
       description: Rack width.
       value: 0.6
     rack_depth:
       label: Rack depth
+      basis: rack
       unit: m
       description: Rack depth.
       value: 1.2
     rack_price:
       label: Rack price
+      basis: rack
       unit: $
       description: List price of one rack (the first unit). In space, the fleet's manufacturing learning rate brings the average rack cost down; the ground data centre pays this price.
       range: [6.0e6, 9.0e6]

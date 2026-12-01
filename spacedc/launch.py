@@ -14,7 +14,7 @@ class Launch:
     per_launch_by_volume: object = out('Spacecraft per launch (volume limit)', '', '', basis='intensive')
     spacecraft_per_launch: object = out('Spacecraft per launch', '',
                                         'The tighter of the mass and volume limits.', basis='intensive')
-    cost: object = out('Launch price share', '$',
+    cost: object = out('Initial launch price share', '$',
                        'Launch price / spacecraft per launch, before learning and whole-launch '
                        'rounding (inf if it does not fit). See capital cost for the actual cost.')
 

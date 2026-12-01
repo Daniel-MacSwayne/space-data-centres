@@ -37,6 +37,7 @@ def catalogue(config_text=None):
         'parameters': [dict(name=name, **spec) for name, spec in parameter_specs(config)],
         'variables': [dict(name=name, label=v['label'], unit=v['unit'],
                            description=v['description'], input=v['input'],
+                           basis=v.get('basis', 'intensive'),
                            normalisable=metrics.can_normalise(v))
                       for name, v in r.variables.items()],
         'groups': groups,
