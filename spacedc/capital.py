@@ -1,14 +1,28 @@
-"""Upfront (capital) cost of one spacecraft, and of the equivalent ground data centre."""
-from .core import out, result
+"""Upfront (capital) cost: per spacecraft on average across the fleet, and
+for the equivalent ground data centre."""
+import numpy as np
+
+from .core import out, result, safe_divide
+from .fleet import average_learning_factor, launches_needed
 
 
 @result
 class SpaceCapital:
-    spacecraft: object = out('Spacecraft cost', '$', 'Hardware + racks.')
-    launch: object = out('Launch cost', '$', 'Share of one launch.')
+    manufacturing_factor: object = out('Manufacturing learning factor', '',
+                                       'Average unit cost / first-unit cost across the fleet.',
+                                       basis='intensive')
+    launches: object = out('Launches', 'launches', 'Whole launches for the whole fleet.',
+                           basis='fleet')
+    launch_factor: object = out('Launch learning factor', '',
+                                'Average launch price / first launch price.', basis='intensive')
+    hardware: object = out('Spacecraft hardware cost (with learning)', '$',
+                           'Solar + radiators + structure + bus, after learning.')
+    compute: object = out('Rack cost', '$', 'Racks at market price (no learning).')
+    launch: object = out('Launch cost', '$',
+                         "Spacecraft's share of the fleet's launches, after learning.")
     insurance: object = out('Insurance cost', '$',
                             'Insurance rate × (spacecraft + launch), paid once at launch.')
-    total: object = out('Capital cost, space', '$', 'Spacecraft + launch + insurance.')
+    total: object = out('Capital cost, space', '$', 'Hardware + racks + launch + insurance.')
 
 
 @result
@@ -20,9 +34,20 @@ class GroundCapital:
 
 
 def space_capital(craft, launch, p):
-    insured = craft.totals.cost + launch.cost
+    """Capital cost of one spacecraft, averaged over the fleet."""
+    size = p.fleet.size
+    manufacturing = average_learning_factor(size, p.fleet.manufacturing_learning_rate)
+    n_launches = launches_needed(size, launch.spacecraft_per_launch)
+    launch_factor = np.where(np.isfinite(n_launches),
+                             average_learning_factor(np.nan_to_num(n_launches, posinf=1),
+                                                     p.fleet.launch_learning_rate), np.nan)
+    hardware = craft.totals.hardware_cost * manufacturing
+    launch_cost = safe_divide(n_launches * p.launch.price * launch_factor, size)
+    insured = hardware + craft.compute.cost + launch_cost
     insurance = p.launch.insurance_rate * insured
-    return SpaceCapital(spacecraft=craft.totals.cost, launch=launch.cost,
+    return SpaceCapital(manufacturing_factor=manufacturing, launches=n_launches,
+                        launch_factor=launch_factor, hardware=hardware,
+                        compute=craft.compute.cost, launch=launch_cost,
                         insurance=insurance, total=insured + insurance)
 
 

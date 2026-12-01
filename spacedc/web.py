@@ -36,11 +36,13 @@ def catalogue(config_text=None):
     return {
         'parameters': [dict(name=name, **spec) for name, spec in parameter_specs(config)],
         'variables': [dict(name=name, label=v['label'], unit=v['unit'],
-                           description=v['description'], input=v['input'])
+                           description=v['description'], input=v['input'],
+                           normalisable=metrics.can_normalise(v))
                       for name, v in r.variables.items()],
         'groups': groups,
         'normalisers': {k: {'label': v[0], 'unit': v[1]} for k, v in metrics.NORMALISERS.items()},
-        'series': {k: {'label': v[0], 'unit': v[1]} for k, v in SERIES.items()},
+        'series': {k: {'label': v[0], 'unit': v[1], 'normalisable': v[3] != 'intensive'}
+                   for k, v in SERIES.items()},
         'target': TARGET,
     }
 
@@ -59,7 +61,7 @@ def points(axes):
     keep = r.valid.copy()
     out = {}
     for axis, spec in axes.items():
-        values, label, unit = metrics.normalise(r, spec['name'], spec.get('per', 'spacecraft'))
+        values, label, unit = metrics.normalise(r, spec['name'], spec.get('per', 'none'))
         values = np.broadcast_to(values, (r.n,))
         keep &= np.isfinite(values)
         if spec.get('log'):
@@ -71,14 +73,14 @@ def points(axes):
     return {'index': index.tolist(), 'axes': out, 'n': r.n}
 
 
-def fan(series, per='spacecraft', yearly=False):
+def fan(series, per='none', yearly=False):
     f = STATE['results'].fan(series, per, yearly=bool(yearly))
     return {'quantiles': f['quantiles'], 'bands': [_list(b) for b in f['bands']],
             'time': _list(f['time'] / (1 if yearly else 12)),
             'label': f['label'], 'unit': f['unit']}
 
 
-def histogram(name, per='spacecraft'):
+def histogram(name, per='none'):
     r = STATE['results']
     values, label, unit = metrics.normalise(r, name, per)
     values = np.broadcast_to(values, (r.n,))[r.valid]

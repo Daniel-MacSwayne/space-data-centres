@@ -18,20 +18,20 @@ class Lifetime:
                                 'Operations (and electricity on the ground), summed.')
     tco: object = out('Total cost of ownership', '$', 'Capital cost + running costs (undiscounted).')
     cost_per_gpu_hour: object = out('Cost per GPU-hour', '$/GPU-h',
-                                    'Total cost of ownership / lifetime GPU-hours. The main target.')
+                                    'Total cost of ownership / lifetime GPU-hours. The main target.', basis='intensive')
     npv: object = out('NPV (monthly discounting)', '$',
                       'Discounted monthly net cash − capital cost.')
     npv_yearly: object = out('NPV (yearly discounting)', '$',
                              'Yearly net cash discounted at year ends − capital cost.')
-    roi: object = out('Lifetime revenue / TCO', '', '')
+    roi: object = out('Lifetime revenue / TCO', '', '', basis='intensive')
     payback: object = out('Payback time', 'yr',
-                          'When cumulative (undiscounted) net cash covers the capital cost. NaN if never.')
+                          'When cumulative (undiscounted) net cash covers the capital cost. NaN if never.', basis='intensive')
     breakeven_price: object = out('Break-even GPU-hour price (monthly)', '$/GPU-h',
-                                  'Starting price (falling at the market rate) for NPV = 0, monthly discounting.')
+                                  'Starting price (falling at the market rate) for NPV = 0, monthly discounting.', basis='intensive')
     breakeven_price_yearly: object = out('Break-even GPU-hour price (yearly)', '$/GPU-h',
-                                         'As above with yearly discounting.')
+                                         'As above with yearly discounting.', basis='intensive')
     customer_price: object = out('Customer GPU-hour price', '$/GPU-h',
-                                 'Break-even price (monthly) / (1 − profit margin).')
+                                 'Break-even price (monthly) / (1 − profit margin).', basis='intensive')
 
 
 class Ledger:
@@ -116,34 +116,36 @@ class Ledger:
 
 @result
 class SpaceBreakdown:
-    compute: object = out('GPU-hour cost from compute (racks)', '$/GPU-h', '')
-    solar: object = out('GPU-hour cost from solar panels', '$/GPU-h', '')
-    thermal: object = out('GPU-hour cost from radiators', '$/GPU-h', '')
-    structure: object = out('GPU-hour cost from structure', '$/GPU-h', '')
-    bus: object = out('GPU-hour cost from bus', '$/GPU-h', '')
-    launch: object = out('GPU-hour cost from launch', '$/GPU-h', '')
-    insurance: object = out('GPU-hour cost from insurance', '$/GPU-h', '')
-    operations: object = out('GPU-hour cost from operations', '$/GPU-h', '')
+    compute: object = out('GPU-hour cost from compute (racks)', '$/GPU-h', '', basis='intensive')
+    solar: object = out('GPU-hour cost from solar panels', '$/GPU-h', '', basis='intensive')
+    thermal: object = out('GPU-hour cost from radiators', '$/GPU-h', '', basis='intensive')
+    structure: object = out('GPU-hour cost from structure', '$/GPU-h', '', basis='intensive')
+    bus: object = out('GPU-hour cost from bus', '$/GPU-h', '', basis='intensive')
+    launch: object = out('GPU-hour cost from launch', '$/GPU-h', '', basis='intensive')
+    insurance: object = out('GPU-hour cost from insurance', '$/GPU-h', '', basis='intensive')
+    operations: object = out('GPU-hour cost from operations', '$/GPU-h', '', basis='intensive')
 
 
 @result
 class GroundBreakdown:
-    compute: object = out('GPU-hour cost from compute (racks), ground', '$/GPU-h', '')
-    facility: object = out('GPU-hour cost from facility, ground', '$/GPU-h', '')
-    electricity: object = out('GPU-hour cost from electricity, ground', '$/GPU-h', '')
-    operations: object = out('GPU-hour cost from operations, ground', '$/GPU-h', '')
+    compute: object = out('GPU-hour cost from compute (racks), ground', '$/GPU-h', '', basis='intensive')
+    facility: object = out('GPU-hour cost from facility, ground', '$/GPU-h', '', basis='intensive')
+    electricity: object = out('GPU-hour cost from electricity, ground', '$/GPU-h', '', basis='intensive')
+    operations: object = out('GPU-hour cost from operations, ground', '$/GPU-h', '', basis='intensive')
 
 
 def space_breakdown(craft, launch, capital, ledger):
-    """Each part's lifetime cost / lifetime GPU-hours; parts sum to the total."""
+    """Each part's lifetime cost / lifetime GPU-hours; parts sum to the total.
+    Hardware parts include the manufacturing learning factor."""
     h = ledger.gpu_hours
+    f = capital.manufacturing_factor
     return SpaceBreakdown(
         compute=safe_divide(craft.compute.cost, h),
-        solar=safe_divide(craft.solar.cost, h),
-        thermal=safe_divide(craft.thermal.cost, h),
-        structure=safe_divide(craft.bus.structure_cost, h),
-        bus=safe_divide(craft.bus.cost, h),
-        launch=safe_divide(launch.cost, h),
+        solar=safe_divide(craft.solar.cost * f, h),
+        thermal=safe_divide(craft.thermal.cost * f, h),
+        structure=safe_divide(craft.bus.structure_cost * f, h),
+        bus=safe_divide(craft.bus.cost * f, h),
+        launch=safe_divide(capital.launch, h),
         insurance=safe_divide(capital.insurance, h),
         operations=safe_divide(ledger.costs['operations'], h),
     )
@@ -162,9 +164,9 @@ def ground_breakdown(capital, ledger):
 @result
 class Comparison:
     cost_ratio: object = out('Cost per GPU-hour, space / ground', '',
-                             'Below 1 means space is cheaper.')
+                             'Below 1 means space is cheaper.', basis='intensive')
     breakeven_ratio: object = out('Break-even price, space / ground', '',
-                                  'Below 1 means space can undercut the ground.')
+                                  'Below 1 means space can undercut the ground.', basis='intensive')
     npv_advantage: object = out('NPV advantage, space − ground', '$',
                                 'Positive means space is the better investment (monthly discounting).')
 

@@ -80,8 +80,6 @@ LEGACY_DESIGN = {
     'cost_spacecraft_hardware_': 'spacecraft.totals.hardware_cost',
     'spacecraft_per_launch_': 'launch.spacecraft_per_launch',
     'cost_launch_': 'launch.cost',
-    'cost_insurance_': 'capital.space.insurance',
-    'capex_spacecraft_': 'capital.space.total',
 }
 
 
@@ -106,6 +104,10 @@ def legacy_and_new(k=2000):
     p = sample_parameters(config, n=k, seed=0)
     for old, new in LEGACY_INPUTS.items():
         set_parameter(p, new, at(V[old]).astype(float))
+    # The original model was one spacecraft with no learning
+    set_parameter(p, 'fleet.size', 1.0)
+    set_parameter(p, 'fleet.manufacturing_learning_rate', 1.0)
+    set_parameter(p, 'fleet.launch_learning_rate', 1.0)
     return V, at, simulate(p, config)
 
 
@@ -122,6 +124,41 @@ def test_design_matches_original_model():
     for old, new in LEGACY_DESIGN.items():
         ok, bad = close(at(V[old]), r.value(new))
         assert ok, f'{new} differs from {old} at samples {bad}'
+
+
+def test_single_spacecraft_capital():
+    """A fleet of one pays for a whole launch (the original model charged
+    only its share of one), otherwise capital cost is unchanged."""
+    V, at, r = legacy_and_new()
+    fits = at(V['spacecraft_per_launch_']) >= 1
+    insured = at(V['cost_spacecraft_']) + at(V['price_per_launch_'])
+    expected = insured * (1 + at(V['fraction_insurance_']))
+    ok, bad = close(expected[fits], r.value('capital.space.total')[fits])
+    assert ok, f'capital differs at {bad}'
+
+
+def test_learning_factor_matches_exact_sum():
+    from spacedc.fleet import average_learning_factor
+    for rate in (0.8, 0.85, 0.95, 1.0):
+        for count in (1, 2, 3, 10, 100, 1000):
+            exact = np.mean(np.arange(1, count + 1) ** np.log2(rate))
+            approx = average_learning_factor(count, rate)
+            assert abs(approx / exact - 1) < 1e-3, (rate, count, approx, exact)
+
+
+def test_fleet_totals_and_normalisation():
+    r = run(n=300, seed=8)
+    ok = r.valid
+    size = r.value('fleet.size')
+    total, _, _ = r.normalised('capital.space.total', 'none')
+    per_craft, _, _ = r.normalised('capital.space.total', 'spacecraft')
+    assert close(total[ok], (r.value('capital.space.total') * size)[ok])[0]
+    assert close(per_craft[ok], r.value('capital.space.total')[ok])[0]
+    # Intensive results are not changed by normalising
+    c, _, _ = r.normalised('finance.space.cost_per_gpu_hour', 'kg')
+    assert close(c[ok], r.value('finance.space.cost_per_gpu_hour')[ok])[0]
+    # Bigger fleets are cheaper per spacecraft (learning)
+    assert np.all(r.value('capital.space.manufacturing_factor')[size > 1] < 1)
 
 
 def test_ground_capital_matches_original_model():

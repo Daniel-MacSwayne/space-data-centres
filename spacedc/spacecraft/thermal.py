@@ -18,23 +18,23 @@ class CoolingLoop:
 class Thermal:
     # Cooling loop
     cold_side: object = out('Cooling loop cold side', 'K',
-                            'Rack coolant supply temperature − exchanger ΔT.')
+                            'Rack coolant supply temperature − exchanger ΔT.', basis='intensive')
     hot_side: object = out('Cooling loop hot side', 'K',
-                           'Radiator temperature + exchanger ΔT.')
+                           'Radiator temperature + exchanger ΔT.', basis='intensive')
     lift: object = out('Heat pump lift', 'K',
-                       'How far a heat pump must raise the temperature (0 if the radiator is cold enough).')
+                       'How far a heat pump must raise the temperature (0 if the radiator is cold enough).', basis='intensive')
     heat_pump_fraction: object = out('Heat pump power / heat moved', '',
-                                     'Lift / cold side / Carnot fraction.')
+                                     'Lift / cold side / Carnot fraction.', basis='intensive')
     power_fraction: object = out('Cooling power / compute power', '',
-                                 'Pump + heat pump power per watt of compute.')
+                                 'Pump + heat pump power per watt of compute.', basis='intensive')
     # Radiator heat balance per m²
-    emitted_per_m2: object = out('Radiator emitted heat', 'W/m²', 'faces × ε × σ × T⁴.')
+    emitted_per_m2: object = out('Radiator emitted heat', 'W/m²', 'faces × ε × σ × T⁴.', basis='intensive')
     earth_ir_per_m2: object = out('Radiator absorbed Earth infrared', 'W/m²',
-                                  'faces × view factor × ε × Earth IR flux.')
+                                  'faces × view factor × ε × Earth IR flux.', basis='intensive')
     albedo_per_m2: object = out('Radiator absorbed albedo', 'W/m²',
-                                'faces × view factor × α × albedo × terminator factor × solar flux.')
+                                'faces × view factor × α × albedo × terminator factor × solar flux.', basis='intensive')
     net_per_m2: object = out('Radiator net heat rejection per m²', 'W/m²',
-                             'Emitted − Earth infrared − albedo. ≤ 0 means the radiator cannot work.')
+                             'Emitted − Earth infrared − albedo. ≤ 0 means the radiator cannot work.', basis='intensive')
     # Radiators
     area: object = out('Radiator area', 'm²', 'Margin × heat load / net rejection per m².')
     mass: object = out('Radiator mass', 'kg', 'Areal mass × area.')

@@ -22,6 +22,18 @@
       <button id="reset" type="button">Reset to defaults</button>
     </header>
     <div id="parameters"></div>
+    <section id="actions">
+      <h2>Analysis</h2>
+      <button id="analyse-cheapest" type="button" class="primary">Analyse cheapest GPU-hour</button>
+      <button id="show-drivers" type="button">What drives the cost?</button>
+      <h2>Views and data</h2>
+      <div class="action-grid">
+        <button id="save-view" type="button">Save view</button>
+        <button id="download-view" type="button">Download settings</button>
+        <label class="file-button">Load settings…<input id="load-view" type="file" accept=".json,application/json" hidden></label>
+        <button id="export-points" type="button">Export data (.csv)</button>
+      </div>
+    </section>
     <section id="view-list">
       <h2>Preset views</h2>
       <ul id="presets"></ul>
@@ -45,7 +57,7 @@
         <div id="plot-type" class="segmented" role="group" aria-label="Plot type">
           <button type="button" data-type="scatter" aria-pressed="true">Scatter</button>
           <button type="button" data-type="fan" aria-pressed="false">Over time</button>
-          <button type="button" data-type="histogram" aria-pressed="false">Distribution</button>
+          <button type="button" data-type="histogram" aria-pressed="false">Histogram</button>
         </div>
         <div class="samples">
           <label for="samples">Samples</label>
@@ -60,22 +72,14 @@
       <div id="plot"></div>
       <section id="views">
         <p class="hint">Click a point to see its cost breakdown, cash flow over time and what drives it.</p>
-        <div class="view-row actions">
-          <button id="analyse-cheapest" type="button" class="primary">Analyse cheapest GPU-hour</button>
-          <button id="show-drivers" type="button">What drives the cost?</button>
-          <button id="save-view" type="button">Save view</button>
-          <button id="download-view" type="button">Download settings (.json)</button>
-          <label class="file-button">Load settings…<input id="load-view" type="file" accept=".json,application/json" hidden></label>
-          <button id="export-points" type="button">Export data (.csv)</button>
-        </div>
       </section>
     </div>
 
     <div id="tab-model" class="tab" hidden>
       <article class="doc">
         <h1>The model</h1>
-        <p>A Monte Carlo simulation. Each sample is one spacecraft: its parameters are drawn at random from the ranges you set, it is designed at month 0, then stepped through its life one month at a time. A ground data centre with the same compute runs alongside it through the same months and market. The code is the Python package <code>spacedc</code>; the right-hand column names where each step lives.</p>
-        <p class="doc-note">Orbit: dawn-dusk sun-synchronous, ~600 km, permanent sunlight. Solar panels face the sun; radiators are edge-on to it. Results are per spacecraft, and any of them can be normalised per kg, per $ of capital, per GW, per launch, per rack, per GPU, per GPU-hour or per m² of solar.</p>
+        <p>A Monte Carlo simulation. Each sample is a fleet of identical spacecraft: its parameters are drawn at random from the ranges you set, the spacecraft is designed at month 0, then the fleet is stepped through its life one month at a time. A ground data centre with the same compute runs alongside it through the same months and market. The code is the Python package <code>spacedc</code>; the right-hand column names where each step lives.</p>
+        <p class="doc-note">Orbit: dawn-dusk sun-synchronous, ~600 km, permanent sunlight. Solar panels face the sun; radiators are edge-on to it. Each sample is a fleet of identical spacecraft. Results default to fleet totals ("None") and can be normalised per spacecraft, kg, $ of capital, GW, launch, rack, GPU, GPU-hour or m² of solar. Rates, ratios and prices are never normalised.</p>
 
         <h2>1. Sampling</h2>
         <table class="eq">
@@ -96,7 +100,9 @@
         <h2>3. Launch and capital cost</h2>
         <table class="eq">
           <tr><td>\[n = \min\!\left(\left\lfloor \frac{M_\text{launch}}{M} \right\rfloor, \left\lfloor \frac{N_\text{fairing}}{N} \right\rfloor\right)\]</td><td>Spacecraft per launch: the tighter of the mass and rack-volume limits. 0 means it does not fit (invalid).</td><td><code>launch.plan_launch</code></td></tr>
-          <tr><td>\[K = (C_\text{sc} + C_\text{launch})(1 + r), \qquad C_\text{launch} = \frac{\text{price}}{n}\]</td><td>Capital cost: spacecraft (solar + radiators + structure + bus + racks) and its share of a launch, plus insurance at rate \(r\).</td><td><code>capital.space_capital</code></td></tr>
+          <tr><td>\[\bar f(N, R) = \frac{1}{N}\sum_{k=1}^{N} k^{\log_2 R}\]</td><td>Learning (Wright's law): the average unit cost of \(N\) units relative to the first, at learning rate \(R\) (0.85 = 15 % cheaper per doubling). Applied to spacecraft hardware over the fleet size \(N\), and to launches over the number of launches.</td><td><code>fleet.average_learning_factor</code></td></tr>
+          <tr><td>\[L = \left\lceil \frac{N}{n} \right\rceil, \qquad C_\text{launch} = \frac{L \times \text{price} \times \bar f(L, R_\text{launch})}{N}\]</td><td>Whole launches for the fleet (the last may be part-empty), shared across the spacecraft.</td><td><code>fleet.launches_needed</code></td></tr>
+          <tr><td>\[K = \big(C_\text{hw}\,\bar f(N, R_\text{mfg}) + C_\text{racks} + C_\text{launch}\big)(1 + r)\]</td><td>Capital cost of an average spacecraft: hardware (solar, radiators, structure, bus) after learning, racks at market price (no learning), launch, plus insurance at rate \(r\). Fleet totals are \(N\) times this.</td><td><code>capital.space_capital</code></td></tr>
           <tr><td>\[K_g = C_c + c_\text{fac}\,P_c\]</td><td>The ground data centre: the same racks plus the facility (per GW of compute).</td><td><code>capital.ground_capital</code></td></tr>
         </table>
 

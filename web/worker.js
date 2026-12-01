@@ -10,6 +10,7 @@ const FILES = [
   'spacedc/config.py',
   'spacedc/core.py',
   'spacedc/finance.py',
+  'spacedc/fleet.py',
   'spacedc/ground.py',
   'spacedc/history.py',
   'spacedc/launch.py',

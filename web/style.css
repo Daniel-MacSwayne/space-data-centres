@@ -508,3 +508,11 @@ main { height: 100vh; overflow: hidden; }
   .controls .axis { flex: 1 1 100%; }
   .axis-options select.per { max-width: none; flex: 1; }
 }
+
+/* Analysis and export, in the left pane */
+#actions { flex: none; border-top: 2px solid var(--border); padding: 8px 0; }
+#actions h2 { font-size: 13px; margin: 6px 0 6px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+#actions > button { width: 100%; margin-bottom: 6px; }
+.action-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.action-grid > * { text-align: center; font-size: 13px; }
+select.per:disabled { opacity: .5; }

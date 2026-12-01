@@ -5,12 +5,12 @@ from ..core import out, result
 @result
 class Solar:
     power_per_m2: object = out('Solar power density, BOL', 'W/m²',
-                               'Electrical power per m² = efficiency × solar flux.')
+                               'Electrical power per m² = efficiency × solar flux.', basis='intensive')
     power: object = out('Solar panel power, BOL', 'W',
                         'Total solar array output at beginning of life.')
     mass: object = out('Solar panel mass', 'kg', 'Areal mass × area.')
     power_per_kg: object = out('Solar specific power, BOL', 'W/kg',
-                               'Electrical power per kg of array.')
+                               'Electrical power per kg of array.', basis='intensive')
     cost: object = out('Solar panel cost', '$', 'Cost per m² × area.')
 
 

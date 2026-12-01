@@ -116,8 +116,10 @@ def draw(spec, name, seed, n):
     lo, hi = (float(x) for x in spec['range'])
     u = uniforms(name, seed, n)
     if spec.get('scale', 'lin') == 'log':
-        return np.exp(np.log(lo) + u * (np.log(hi) - np.log(lo)))
-    return lo + u * (hi - lo)
+        x = np.exp(np.log(lo) + u * (np.log(hi) - np.log(lo)))
+    else:
+        x = lo + u * (hi - lo)
+    return np.round(x) if spec.get('integer') else x
 
 
 def sample_parameters(config=None, n=None, seed=None, overrides=None):

@@ -6,7 +6,7 @@
 # fan:       series (monthly series), compare (optional second series), per, yearly
 # histogram: x (variable), per_x, log (x for a log axis)
 #
-# Normalisers: spacecraft, kg, capital, GW, launch, rack, GPU, GPU_hour, solar_m2
+# Normalisers (default none = fleet total): spacecraft, kg, capital, GW, launch, rack, GPU, GPU_hour, solar_m2
 
 - group: GPU-hour cost drivers
   views:
@@ -23,6 +23,12 @@
       y: finance.space.cost_per_gpu_hour
       colour: spacecraft.solar.area
       log: yc
+    - name: GPU-hour cost vs fleet size
+      type: scatter
+      x: fleet.size
+      y: finance.space.cost_per_gpu_hour
+      colour: fleet.manufacturing_learning_rate
+      log: xy
     - name: GPU-hour cost vs spacecraft size
       type: scatter
       x: spacecraft.compute.power
@@ -103,8 +109,12 @@
       series: space.gpu_hours
       per: GW
 
-- group: Distributions
+- group: Histograms
   views:
+    - name: Fleet capital cost
+      type: histogram
+      x: capital.space.total
+      log: x
     - name: Cost per GPU-hour, space
       type: histogram
       x: finance.space.cost_per_gpu_hour

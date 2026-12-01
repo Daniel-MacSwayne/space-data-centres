@@ -9,11 +9,16 @@ T_CELSIUS_TO_KELVIN = 273.15
 SIGMA_SB = 5.670374419e-8          # Stefan-Boltzmann constant, W m^-2 K^-4
 
 
-def out(label, unit='', description=''):
+def out(label, unit='', description='', basis='spacecraft'):
     """A dataclass field that carries its label, unit and description, so
-    every result can be shown in the interface without a separate table."""
+    every result can be shown in the interface without a separate table.
+
+    basis: 'spacecraft'  value for one spacecraft (× fleet size = fleet total)
+           'fleet'       already a total for the whole fleet
+           'intensive'   a rate, ratio or price - the same for any fleet size
+    """
     return field(metadata={'label': label, 'unit': unit,
-                           'description': description})
+                           'description': description, 'basis': basis})
 
 
 def result(cls):

@@ -62,6 +62,7 @@ spacecraft:
     label: Solar panels
     area:
       label: Solar panel area
+      basis: spacecraft
       unit: m²
       description: Total solar array area of one spacecraft. Sets the size of the spacecraft.
       range: [300, 30000]
@@ -209,12 +210,14 @@ spacecraft:
     label: Bus and structure
     overhead_power:
       label: Overhead power
+      basis: spacecraft
       unit: W
       description: Fixed power for avionics, attitude control, comms and heaters. Its heat is rejected by the radiators without a heat pump.
       range: [1000, 20000]
       scale: log
     bus_mass:
       label: Bus mass
+      basis: spacecraft
       unit: kg
       description: Fixed bus mass - avionics, attitude control, propulsion, comms.
       range: [1000, 10000]
@@ -270,6 +273,26 @@ launch:
     unit: ''
     description: One-off premium at launch as a fraction of the insured value (spacecraft including racks, plus launch).
     range: [0.02, 0.10]
+
+fleet:
+  label: Fleet
+  size:
+    label: Fleet size
+    unit: spacecraft
+    description: Number of identical spacecraft built and launched together. Totals are for the whole fleet; learning curves make larger fleets cheaper per spacecraft.
+    range: [1, 1000]
+    scale: log
+    integer: true
+  manufacturing_learning_rate:
+    label: Manufacturing learning rate
+    unit: ''
+    description: Wright's law - each doubling of the number built cuts the unit cost of solar panels, radiators, structure and bus to this fraction (0.85 = 15 % cheaper). 1 = no learning. Racks are bought at market price.
+    range: [0.80, 0.95]
+  launch_learning_rate:
+    label: Launch learning rate
+    unit: ''
+    description: Each doubling of the number of launches cuts the launch price to this fraction. 1 = no learning.
+    range: [0.85, 1.0]
 
 operations:
   label: Operations

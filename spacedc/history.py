@@ -1,22 +1,22 @@
 """Monthly time series for every sample, for fan charts and path views."""
 import numpy as np
 
-# name: (label, unit, how to read it each month)
+# name: (label, unit, how to read it each month, basis)
 SERIES = {
     'space.cash': ('Cash position, space', '$',
-                   lambda r: r['space'].cumulative_net - r['space'].capital),
+                   lambda r: r['space'].cumulative_net - r['space'].capital, 'spacecraft'),
     'ground.cash': ('Cash position, ground', '$',
-                    lambda r: r['ground'].cumulative_net - r['ground'].capital),
+                    lambda r: r['ground'].cumulative_net - r['ground'].capital, 'spacecraft'),
     'space.npv': ('NPV to date, space', '$',
-                  lambda r: r['space'].pv_net - r['space'].capital),
+                  lambda r: r['space'].pv_net - r['space'].capital, 'spacecraft'),
     'ground.npv': ('NPV to date, ground', '$',
-                   lambda r: r['ground'].pv_net - r['ground'].capital),
+                   lambda r: r['ground'].pv_net - r['ground'].capital, 'spacecraft'),
     'space.gpu_hours': ('GPU-hours sold per month, space', 'GPU-h',
-                        lambda r: r['ops'].gpu_hours),
+                        lambda r: r['ops'].gpu_hours, 'spacecraft'),
     'space.running_fraction': ('Fraction of GPUs running, space', '',
-                               lambda r: r['ops'].running_fraction),
+                               lambda r: r['ops'].running_fraction, 'intensive'),
     'market.gpu_hour_price': ('Market GPU-hour price', '$/GPU-h',
-                              lambda r: r['market'].gpu_hour_price),
+                              lambda r: r['market'].gpu_hour_price, 'intensive'),
 }
 
 
@@ -34,8 +34,8 @@ class History:
             self.series[name][month] = SERIES[name][2](state)
 
     def meta(self, name):
-        label, unit, _ = SERIES[name]
-        return {'label': label, 'unit': unit}
+        label, unit, _, basis = SERIES[name]
+        return {'label': label, 'unit': unit, 'basis': basis}
 
     def yearly(self, name, how='last'):
         """Aggregate a monthly series to years: value at year end ('last'),

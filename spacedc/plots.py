@@ -3,7 +3,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 
-def scatter(results, x, y, per_x='spacecraft', per_y='spacecraft', logx=True, logy=True,
+def scatter(results, x, y, per_x='none', per_y='none', logx=True, logy=True,
             colour=None, max_points=20000):
     xv, xl, xu = results.normalised(x, per_x)
     yv, yl, yu = results.normalised(y, per_y)
@@ -22,7 +22,7 @@ def scatter(results, x, y, per_x='spacecraft', per_y='spacecraft', logx=True, lo
     return fig, ax
 
 
-def fan(results, series, per='spacecraft', yearly=False):
+def fan(results, series, per='none', yearly=False):
     f = results.fan(series, per, yearly=yearly)
     t, b = f['time'] / (1 if yearly else 12), f['bands']
     fig, ax = plt.subplots()
@@ -37,7 +37,7 @@ def fan(results, series, per='spacecraft', yearly=False):
     return fig, ax
 
 
-def histogram(results, name, per='spacecraft', log=False, bins=60):
+def histogram(results, name, per='none', log=False, bins=60):
     v, label, unit = results.normalised(name, per)
     v = v[results.valid & np.isfinite(v)]
     fig, ax = plt.subplots()

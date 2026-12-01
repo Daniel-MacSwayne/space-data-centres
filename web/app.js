@@ -363,14 +363,22 @@
     return root;
   }
 
-  function perSelect(getValue, onChange) {
+  // Normalisation box; disabled for rates, ratios and prices (never normalised)
+  function perSelect(getValue, onChange, getName) {
     const s = document.createElement('select');
     s.className = 'per';
     s.title = 'Normalise: divide by this quantity, per sample';
     for (const [key, n] of Object.entries(CAT.normalisers)) s.add(new Option(n.label, key));
     s.value = getValue();
     s.addEventListener('change', () => onChange(s.value));
-    s.refresh = () => { s.value = getValue(); };
+    s.refresh = () => {
+      s.value = getValue();
+      const name = getName ? getName() : '';
+      const meta = VARS[name] || (CAT.series[name]) || {};
+      s.disabled = !!name && meta.normalisable === false;
+      s.title = s.disabled ? 'Rates, ratios and prices are not normalised'
+                           : 'Normalise: fleet total, or divide by this quantity';
+    };
     return s;
   }
 
@@ -382,10 +390,10 @@
   const AXIS_NAMES = { x: 'X axis', y: 'Y axis', z: 'Z axis', c: 'Colour' };
   const state = {
     type: 'scatter',
-    axes: { x: { name: '', per: 'spacecraft', log: false }, y: { name: '', per: 'spacecraft', log: false },
-            z: { name: '', per: 'spacecraft', log: false }, c: { name: '', per: 'spacecraft', log: false } },
+    axes: { x: { name: '', per: 'none', log: false }, y: { name: '', per: 'none', log: false },
+            z: { name: '', per: 'none', log: false }, c: { name: '', per: 'none', log: false } },
     fan: { series: 'space.cash', compare: '', per: 'GW', yearly: false },
-    hist: { name: '', per: 'spacecraft', log: false },
+    hist: { name: '', per: 'none', log: false },
   };
   const controls = [];     // things to refresh when a view is applied
 
@@ -399,12 +407,12 @@
       box.innerHTML = `<label>${AXIS_NAMES[a]}</label>`;
       const row = document.createElement('span');
       row.className = 'select-row';
-      const menu = cascadeMenu(a === 'z' || a === 'c', () => ax().name, (v) => { ax().name = v; refreshPlot(); });
+      const menu = cascadeMenu(a === 'z' || a === 'c', () => ax().name, (v) => { ax().name = v; refreshControls(); refreshPlot(); });
       const info = infoButton(() => ax().name);
       row.append(menu, info);
       const opts = document.createElement('span');
       opts.className = 'axis-options';
-      const per = perSelect(() => ax().per, (v) => { ax().per = v; refreshPlot(); });
+      const per = perSelect(() => ax().per, (v) => { ax().per = v; refreshPlot(); }, () => ax().name);
       const logBox = document.createElement('label');
       logBox.className = 'log';
       const cb = Object.assign(document.createElement('input'), { type: 'checkbox' });
@@ -423,7 +431,7 @@
       const s = document.createElement('select');
       if (allowNone) s.add(new Option('— none —', ''));
       for (const [name, meta] of Object.entries(CAT.series)) s.add(new Option(meta.label, name));
-      s.addEventListener('change', () => { state.fan[key] = s.value; refreshPlot(); });
+      s.addEventListener('change', () => { state.fan[key] = s.value; refreshControls(); refreshPlot(); });
       controls.push(() => { s.value = state.fan[key]; });
       return s;
     };
@@ -434,7 +442,7 @@
       box.append(el);
       return box;
     };
-    const fanPer = perSelect(() => state.fan.per, (v) => { state.fan.per = v; refreshPlot(); });
+    const fanPer = perSelect(() => state.fan.per, (v) => { state.fan.per = v; refreshPlot(); }, () => state.fan.series);
     const yearly = document.createElement('label');
     yearly.className = 'log';
     const yb = Object.assign(document.createElement('input'), { type: 'checkbox' });
@@ -452,11 +460,11 @@
     hbox.innerHTML = '<label>Variable</label>';
     const hrow = document.createElement('span');
     hrow.className = 'select-row';
-    const hmenu = cascadeMenu(false, () => state.hist.name, (v) => { state.hist.name = v; refreshPlot(); });
+    const hmenu = cascadeMenu(false, () => state.hist.name, (v) => { state.hist.name = v; refreshControls(); refreshPlot(); });
     hrow.append(hmenu, infoButton(() => state.hist.name));
     const hopts = document.createElement('span');
     hopts.className = 'axis-options';
-    const hper = perSelect(() => state.hist.per, (v) => { state.hist.per = v; refreshPlot(); });
+    const hper = perSelect(() => state.hist.per, (v) => { state.hist.per = v; refreshPlot(); }, () => state.hist.name);
     const hlog = document.createElement('label');
     hlog.className = 'log';
     const hcb = Object.assign(document.createElement('input'), { type: 'checkbox' });
@@ -617,7 +625,7 @@
   async function addGroundReference(layout, token) {
     const y = state.axes.y;
     let yRef = null, text = '';
-    if (/^finance\.comparison\.(cost|breakeven)_ratio$/.test(y.name) && y.per === 'spacecraft') {
+    if (/^finance\.comparison\.(cost|breakeven)_ratio$/.test(y.name) && y.per === 'none') {
       yRef = 1; text = 'parity with ground';
     } else if (y.name.startsWith('finance.space.')) {
       const ground = y.name.replace('finance.space.', 'finance.ground.');
@@ -710,7 +718,7 @@
     const at = (val) => (h.log ? Math.log10(val) : val);
     layout.shapes = [{ type: 'line', x0: at(median), x1: at(median), yref: 'paper', y0: 0, y1: 1,
                        line: { color: '#1d2329', width: 1.5, dash: 'dash' } }];
-    const below1 = /ratio$/.test(h.name) && h.per === 'spacecraft'
+    const below1 = /ratio$/.test(h.name)
       ? ` · ${(100 * v.filter((x) => x < 1).length / v.length).toFixed(1)} % below 1` : '';
     layout.annotations = [{ x: at(median), yref: 'paper', y: 1, text: `median ${fmt(median)}`,
                             showarrow: false, xanchor: 'left', yanchor: 'bottom' }];
@@ -844,6 +852,7 @@
     const d = await py('drivers');
     detailsBody.innerHTML = '';
     if (!d.r2) { detailsBody.innerHTML = '<p class="hint">Not enough valid samples.</p>'; return; }
+    if (PHONE) openSettings(false);
     detailsBody.insertAdjacentHTML('beforeend', '<p class="hint">Across all valid samples: the share of '
       + 'the spread in GPU-hour cost explained by each sampled input (log-linear fit, '
       + `explains ${Math.round(100 * d.r2)} %). "Min → max" is the factor on cost when the input moves `
@@ -904,12 +913,12 @@
     if (v.type === 'scatter') {
       const key = { x: 'x', y: 'y', z: 'z', c: 'colour' };
       for (const a of AXES) {
-        s.axes[a] = { name: v[key[a]] || '', per: v[`per_${key[a]}`] || 'spacecraft', log: log.includes(a) };
+        s.axes[a] = { name: v[key[a]] || '', per: v[`per_${key[a]}`] || 'none', log: log.includes(a) };
       }
     } else if (v.type === 'fan') {
-      s.fan = { series: v.series, compare: v.compare || '', per: v.per || 'spacecraft', yearly: !!v.yearly };
+      s.fan = { series: v.series, compare: v.compare || '', per: v.per || 'none', yearly: !!v.yearly };
     } else {
-      s.hist = { name: v.x, per: v.per_x || 'spacecraft', log: log.includes('x') };
+      s.hist = { name: v.x, per: v.per_x || 'none', log: log.includes('x') };
     }
     return s;
   }

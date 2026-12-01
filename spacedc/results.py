@@ -49,7 +49,8 @@ class Results:
             spec = specs[name]
             variables[name] = dict(value=np.broadcast_to(value, (n,)), input=True,
                                    label=spec['label'], unit=spec.get('unit', ''),
-                                   description=spec.get('description', ''))
+                                   description=spec.get('description', ''),
+                                   basis=spec.get('basis', 'intensive'))
         for prefix, obj in [('spacecraft.', self.spacecraft), ('launch.', self.launch),
                             ('capital.', self.capital), ('finance.', self.finance),
                             ('breakdown.', self.breakdown)]:
@@ -70,10 +71,10 @@ class Results:
 
     # ---- Normalised values and fan charts ----
 
-    def normalised(self, name, per='spacecraft'):
+    def normalised(self, name, per='none'):
         return metrics.normalise(self, name, per)
 
-    def fan(self, series, per='spacecraft', quantiles=(10, 25, 50, 75, 90),
+    def fan(self, series, per='none', quantiles=(10, 25, 50, 75, 90),
             yearly=False, valid_only=True):
         """Percentiles across samples for each month (or year)."""
         values, label, unit = metrics.normalise_series(self, series, per)

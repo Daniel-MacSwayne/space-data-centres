@@ -8,14 +8,15 @@ from .spacecraft.compute import rack_volume
 @result
 class Launch:
     racks_per_fairing: object = out('Racks per launch (volume limit)', '',
-                                    'Racks that fit in the payload bay by volume.')
+                                    'Racks that fit in the payload bay by volume.', basis='intensive')
     per_launch_by_mass: object = out('Spacecraft per launch (mass limit)', '',
-                                     '0 means too heavy for one launch.')
-    per_launch_by_volume: object = out('Spacecraft per launch (volume limit)', '', '')
+                                     '0 means too heavy for one launch.', basis='intensive')
+    per_launch_by_volume: object = out('Spacecraft per launch (volume limit)', '', '', basis='intensive')
     spacecraft_per_launch: object = out('Spacecraft per launch', '',
-                                        'The tighter of the mass and volume limits.')
-    cost: object = out('Launch cost per spacecraft', '$',
-                       'Launch price / spacecraft per launch (inf if it does not fit).')
+                                        'The tighter of the mass and volume limits.', basis='intensive')
+    cost: object = out('Launch price share', '$',
+                       'Launch price / spacecraft per launch, before learning and whole-launch '
+                       'rounding (inf if it does not fit). See capital cost for the actual cost.')
 
 
 def plan_launch(craft, p):
