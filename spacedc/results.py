@@ -8,6 +8,7 @@ from .core import flatten
 # Labels for result groups (input groups take their labels from the config)
 GROUP_LABELS = {
     'spacecraft.totals': 'Totals',
+    'spacecraft.end_of_life': 'End of life',
     'capital': 'Capital cost',
     'capital.space': 'Space',
     'capital.ground': 'Ground',
@@ -22,10 +23,12 @@ GROUP_LABELS = {
 
 
 class Results:
-    def __init__(self, params, config, spacecraft, launch, capital, finance,
-                 breakdown, history):
+    def __init__(self, params, config, spacecraft, launch, deployment, end_of_life, capital,
+                 finance, breakdown, history):
         self.params, self.config = params, config
         self.spacecraft, self.launch, self.capital = spacecraft, launch, capital
+        self.deployment = deployment
+        self.end_of_life = end_of_life
         self.finance, self.breakdown, self.history = finance, breakdown, history
         self._variables = None
 
@@ -52,6 +55,8 @@ class Results:
                                    description=spec.get('description', ''),
                                    basis=spec.get('basis', 'intensive'))
         for prefix, obj in [('spacecraft.', self.spacecraft), ('launch.', self.launch),
+                            ('deployment.', self.deployment),
+                            ('spacecraft.end_of_life.', self.end_of_life),
                             ('capital.', self.capital), ('finance.', self.finance),
                             ('breakdown.', self.breakdown)]:
             for name, (value, meta) in flatten(obj, prefix).items():
@@ -76,8 +81,9 @@ class Results:
 
     def fan(self, series, per='none', quantiles=(10, 25, 50, 75, 90),
             yearly=False, valid_only=True):
-        """Percentiles across samples for each month (or year)."""
+        """Percentiles across samples for each month (or year) from the first launch."""
         values, label, unit = metrics.normalise_series(self, series, per)
+        values = np.broadcast_to(values, (len(self.history.months), self.n))
         if valid_only:
             values = values[:, self.valid]
         if yearly:

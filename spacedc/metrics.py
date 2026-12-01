@@ -15,22 +15,22 @@ from .core import safe_divide
 
 
 def _fleet(r, name):
-    """Fleet total of a per-spacecraft result."""
-    return r.value(name) * r.value('fleet.size')
+    """Fleet total of a per-spacecraft result (fleet actually built)."""
+    return r.value(name) * r.value('deployment.fleet_size')
 
 
 # key: (label, unit, function of Results -> fleet-total divisor)
 NORMALISERS = {
-    'none': ('total (fleet)', '', lambda r: 1.0),
-    'spacecraft': ('per spacecraft', '', lambda r: r.value('fleet.size')),
-    'kg': ('per kg of spacecraft', 'kg', lambda r: _fleet(r, 'spacecraft.totals.mass')),
-    'capital': ('per $ of capital cost', '$', lambda r: _fleet(r, 'capital.space.total')),
-    'GW': ('per GW of compute', 'GW', lambda r: _fleet(r, 'spacecraft.compute.power') / 1e9),
-    'launch': ('per launch', 'launch', lambda r: r.value('capital.space.launches')),
-    'rack': ('per rack', 'rack', lambda r: _fleet(r, 'spacecraft.compute.racks')),
+    'none': ('Fleet Total', '', lambda r: 1.0),
+    'spacecraft': ('per Spacecraft', '', lambda r: r.value('deployment.fleet_size')),
+    'kg': ('per kg of Spacecraft', 'kg', lambda r: _fleet(r, 'spacecraft.totals.mass')),
+    'capital': ('per $ of Capital', '$', lambda r: _fleet(r, 'capital.space.total')),
+    'GW': ('per GW of Compute', 'GW', lambda r: _fleet(r, 'spacecraft.compute.power') / 1e9),
+    'launch': ('per Launch', 'launch', lambda r: r.value('capital.space.launches')),
+    'rack': ('per Rack', 'rack', lambda r: _fleet(r, 'spacecraft.compute.racks')),
     'GPU': ('per GPU', 'GPU', lambda r: _fleet(r, 'spacecraft.compute.gpus')),
-    'GPU_hour': ('per GPU-hour sold', 'GPU-h', lambda r: _fleet(r, 'finance.space.gpu_hours')),
-    'solar_m2': ('per m² of solar panel', 'm²', lambda r: _fleet(r, 'spacecraft.solar.area')),
+    'GPU_hour': ('per GPU-hour Sold', 'GPU-h', lambda r: r.value('finance.space.gpu_hours')),
+    'solar_m2': ('per m² of Solar Panel', 'm²', lambda r: _fleet(r, 'spacecraft.solar.area')),
 }
 
 
@@ -43,7 +43,7 @@ def divide_units(unit, per_unit):
 
 def fleet_total(results, values, basis):
     if basis == 'spacecraft':
-        return values * results.value('fleet.size')
+        return values * results.value('deployment.fleet_size')
     return values
 
 
@@ -53,7 +53,7 @@ def _apply(results, values, meta, per):
         return values, meta['label'], meta['unit']
     total = fleet_total(results, values, basis)
     per_label, per_unit, divisor = NORMALISERS[per]
-    label = f"{meta['label']}, fleet total" if per == 'none' else f"{meta['label']} {per_label}"
+    label = f"{meta['label']}, Fleet Total" if per == 'none' else f"{meta['label']} {per_label}"
     return safe_divide(total, divisor(results)), label, divide_units(meta['unit'], per_unit)
 
 

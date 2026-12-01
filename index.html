@@ -108,20 +108,22 @@
           <tr><td>\[K_g = C_c + c_\text{fac}\,P_c\]</td><td>The ground data centre: the same racks plus the facility (per GW of compute).</td><td><code>capital.ground_capital</code></td></tr>
         </table>
 
-        <h2>4. Each month \(m\) (time \(t = m/12\) years)</h2>
+        <h2>4. Each month \(m\)</h2>
+        <p>The simulation steps through calendar months from the first launch. Each month it launches that month's spacecraft, ages every spacecraft already in orbit, retires those at the end of their life, and records the cash flows.</p>
         <table class="eq">
-          <tr><td>\[a_m = \min(1,\ \max(0,\ 12T - m))\]</td><td>Fraction of the month in service, for lifetime \(T\) years (the last month may be partial).</td><td><code>operations.get_clock</code></td></tr>
-          <tr><td>\[\rho_m = \min\!\left(\frac{\max(P_s(1-\delta)^t - P_\text{oh},0)}{(1+f_\text{cool})P_c},1\right)(1-\lambda)^t(1-s)^t\]</td><td>Fraction of GPUs earning in space: power limits after solar degradation \(\delta\), unrepaired GPU failures \(\lambda\), and whole-spacecraft losses \(s\) (expected across the fleet). On the ground, 1.</td><td><code>operations.get_power</code>, <code>get_space_operations</code></td></tr>
-          <tr><td>\[h_m = G N \times 730 \times u \times \rho_m\,a_m\]</td><td>GPU-hours sold: GPUs × hours per month × utilisation \(u\) × running fraction × active fraction.</td><td><code>get_space_operations</code>, <code>ground.get_ground_operations</code></td></tr>
-          <tr><td>\[p_m = p_0 (1-d)^t, \qquad D_m = (1+i)^{-(m+1)/12}\]</td><td>Market GPU-hour price (falling by \(d\) a year) and the monthly discount factor at rate \(i\).</td><td><code>market.get_market</code></td></tr>
-          <tr><td>\[o_m = \tfrac{O}{12} \tfrac{P_c}{10^9} a_m \;(+\; \tfrac{P_c}{10^3} \times 730 \times \text{PUE} \times c_e\, a_m \text{ on the ground})\]</td><td>Running costs: operations, plus electricity on the ground.</td><td><code>ground.get_space_costs</code>, <code>get_ground_costs</code></td></tr>
-          <tr><td>\[\pi_m = h_m p_m - o_m\]</td><td>Net cash this month, recorded in the ledger.</td><td><code>finance.Ledger.record_month</code></td></tr>
+          <tr><td>\[N_m = \min\!\big(r_m\,n,\ N - \textstyle\sum_{k<m} N_k\big), \quad r_m = r_0 + (r_\text{max} - r_0)\min\!\left(\tfrac{m}{12\,T_\text{ramp}}, 1\right)\]</td><td>Spacecraft launched this month: launches per month ramp linearly from \(r_0\) to \(r_\text{max}\) over the ramp-up time, \(n\) spacecraft per launch, until the fleet \(N\) is complete (or the longest build-out is reached).</td><td><code>deployment.schedule</code></td></tr>
+          <tr><td>\[\text{age } a = m - c, \qquad \text{in service while } a < 12\,T\]</td><td>A spacecraft launched in month \(c\) is \(a\) months old; it serves until the end of its life \(T\) years (the last month may be partial).</td><td><code>operations.Fleet.step</code></td></tr>
+          <tr><td>\[\rho(a) = \min\!\left(\frac{\max(P_s q_\delta^{a} - P_\text{oh},0)}{(1+f_\text{cool})P_c},1\right) q_\lambda^{a} q_s^{a}\]</td><td>Fraction of a spacecraft's racks earning at age \(a\): monthly solar degradation \(q_\delta = (1-\delta)^{1/12}\), GPU survival \(q_\lambda = (1-\lambda)^{1/12}\) and spacecraft survival \(q_s = (1-s)^{1/12}\).</td><td><code>operations.Ageing</code></td></tr>
+          <tr><td>\[H_m = \sum_{\text{cohorts}} N_c\, \rho(m-c)\, G N_\text{racks} \times 730 \times u\]</td><td>Fleet GPU-hours this month. The fleet is held as running totals that decay by the monthly factors, so every spacecraft is aged in one step; cohorts move between totals when they start being throttled or retire.</td><td><code>operations.Fleet</code></td></tr>
+          <tr><td>\[p_m = p_0 (1-d)^{m/12}\]</td><td>Market GPU-hour price this month (the same for every spacecraft in orbit, and for the ground).</td><td><code>market.get_market</code></td></tr>
+          <tr><td>\[\pi_m = H_m p_m - o_m - N_m K\]</td><td>Net cash: revenue, minus running costs (operations, plus electricity on the ground), minus the capital of the spacecraft launched this month.</td><td><code>finance.Ledger.record_month</code></td></tr>
+          <tr><td colspan="3">The ground data centre is built on the same schedule with the same compute, at list rack prices, and runs every GPU until the end of its life.</td></tr>
         </table>
 
         <h2>5. Lifetime results</h2>
         <table class="eq">
-          <tr><td>\[c_\text{GPUh} = \frac{K + \sum_m o_m}{\sum_m h_m}\]</td><td><strong>Cost per GPU-hour</strong>, the main target: total cost of ownership over lifetime GPU-hours.</td><td><code>finance.space.cost_per_gpu_hour</code></td></tr>
-          <tr><td>\[\text{NPV} = \sum_m \pi_m D_m - K\]</td><td>Net present value, monthly discounting. A yearly version sums each year's cash and discounts at year ends, \((1+i)^{-(k+1)}\).</td><td><code>finance.*.npv</code>, <code>npv_yearly</code></td></tr>
+          <tr><td>\[c_\text{GPUh} = \frac{\sum_m N_m K + \sum_m o_m}{\sum_m H_m}\]</td><td><strong>Cost per GPU-hour</strong>, the main target: total cost of ownership over lifetime GPU-hours.</td><td><code>finance.space.cost_per_gpu_hour</code></td></tr>
+          <tr><td>\[\text{NPV} = \sum_m \pi_m D_m\]</td><td>Net present value, monthly discounting. A yearly version sums each year's cash and discounts at year ends, \((1+i)^{-(k+1)}\).</td><td><code>finance.*.npv</code>, <code>npv_yearly</code></td></tr>
           <tr><td>\[p^* = \frac{K + \sum_m o_m D_m}{\sum_m h_m (1-d)^t D_m}\]</td><td>Break-even starting price (NPV = 0). Customer price = \(p^*/(1-\text{margin})\). Also given with yearly discounting.</td><td><code>finance.*.breakeven_price</code></td></tr>
           <tr><td>\[\textstyle\sum_{m' \le m} \pi_{m'} \ge K\]</td><td>Payback: the month (interpolated) when cumulative net cash covers the capital cost.</td><td><code>finance.*.payback</code></td></tr>
           <tr><td>\[c^X_\text{GPUh} = \frac{K^X}{\sum_m h_m}\]</td><td>Breakdown: each cost item over lifetime GPU-hours. The items add up to \(c_\text{GPUh}\).</td><td><code>breakdown.space.*</code></td></tr>

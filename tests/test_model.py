@@ -149,7 +149,7 @@ def test_learning_factor_matches_exact_sum():
 def test_fleet_totals_and_normalisation():
     r = run(n=300, seed=8)
     ok = r.valid
-    size = r.value('fleet.size')
+    size = r.value('deployment.fleet_size')
     total, _, _ = r.normalised('capital.space.total', 'none')
     per_craft, _, _ = r.normalised('capital.space.total', 'spacecraft')
     assert close(total[ok], (r.value('capital.space.total') * size)[ok])[0]
@@ -159,6 +159,8 @@ def test_fleet_totals_and_normalisation():
     assert close(c[ok], r.value('finance.space.cost_per_gpu_hour')[ok])[0]
     # Bigger fleets are cheaper per spacecraft (learning)
     assert np.all(r.value('capital.space.manufacturing_factor')[size > 1] < 1)
+    # Fleet capital spent = per-spacecraft capital × spacecraft built
+    assert close(r.value('finance.space.capital')[ok], total[ok], 1e-9)[0]
 
 
 def test_ground_capital_matches_original_model():
@@ -188,7 +190,7 @@ def test_no_dynamics_gives_closed_form():
     expected = (v('capital.space.total') + running) / gpu_hours
     assert close(expected[ok], v('finance.space.cost_per_gpu_hour')[ok], 1e-9)[0]
     # No discounting: NPV = revenue − running costs − capital, both conventions
-    npv = v('finance.space.revenue') - v('finance.space.running_costs') - v('capital.space.total')
+    npv = v('finance.space.revenue') - v('finance.space.running_costs') - v('finance.space.capital')
     assert close(npv[ok], v('finance.space.npv')[ok], 1e-9)[0]
     assert close(npv[ok], v('finance.space.npv_yearly')[ok], 1e-9)[0]
 
@@ -262,3 +264,31 @@ def test_sensitivity_respects_bounds():
     r = web.STATE['results']
     assert 'fleet.manufacturing_learning_rate' in sens
     assert np.isfinite(sens['fleet.manufacturing_learning_rate']['up'])
+
+
+def test_fleet_loop_matches_cohort_by_cohort():
+    """The fleet's running totals give exactly what you get by tracking every
+    month's launch batch separately and ageing each one."""
+    from spacedc.operations import Ageing
+    r = run(n=60, seed=11, overrides={'fleet.size': {'range': [50, 5000], 'scale': 'log'},
+                                      'deployment.launches_max': {'value': 3}})
+    p, craft = r.params, r.spacecraft
+    g = Ageing(craft, p)
+    months = r.history.months
+    launched = r.history.series['fleet.launched'].astype(float)
+    hours = np.zeros((len(months), r.n))
+    in_service = np.zeros_like(hours)
+    for m in months:                       # brute force: every cohort, every month
+        for c in range(m + 1):
+            a = m - c
+            active = np.clip(g.life_months - a, 0, 1)
+            n_c = launched[c]
+            in_service[m] += n_c * g.q_craft ** a * active
+            hours[m] += (n_c * (g.q_craft * g.q_gpu) ** a * g.running_fraction(a)
+                         * g.gpu_hours_full * active)
+    ok = r.valid
+    for ref, name in [(hours, 'fleet.gpu_hours'), (in_service, 'fleet.in_service')]:
+        got = r.history.series[name][:, ok].astype(float)
+        scale = np.abs(ref[:, ok]).max(0)                  # series stored as float32
+        assert np.all(np.abs(got - ref[:, ok]) <= 1e-6 * scale), name
+    assert close(hours.sum(0)[ok], r.value('finance.space.gpu_hours')[ok], 1e-7)[0]

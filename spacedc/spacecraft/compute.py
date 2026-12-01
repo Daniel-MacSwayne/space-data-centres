@@ -18,7 +18,8 @@ class Compute:
                             'Compute + cooling + overhead power. All electrical power becomes heat.')
     mass: object = out('Compute mass', 'kg', 'Racks × rack mass.')
     volume: object = out('Compute volume', 'm³', 'Racks × rack volume.')
-    cost: object = out('Compute cost', '$', 'Racks × rack price.')
+    cost: object = out('Compute cost, first unit', '$',
+                      'Racks × rack list price, before fleet learning (see capital cost).')
 
 
 def available_power(solar_power, overhead_power, cooling_fraction):

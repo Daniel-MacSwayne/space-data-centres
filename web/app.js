@@ -464,7 +464,20 @@
     const seriesSelect = (key, allowNone) => {
       const s = document.createElement('select');
       if (allowNone) s.add(new Option('— none —', ''));
-      for (const [name, meta] of Object.entries(CAT.series)) s.add(new Option(meta.label, name));
+      // Every monthly series, grouped: Fleet, Market, Finance space / ground
+      const groups = {};
+      for (const [name, meta] of Object.entries(CAT.series)) {
+        const g = name.split('.')[0];
+        (groups[g] = groups[g] || []).push([name, meta]);
+      }
+      for (const [g, items] of Object.entries(groups)) {
+        const og = document.createElement('optgroup');
+        og.label = CAT.series_groups[g] || g;
+        for (const [name, meta] of items) {
+          og.append(Object.assign(new Option(meta.label, name), { title: meta.description || '' }));
+        }
+        s.append(og);
+      }
       s.addEventListener('change', () => { state.fan[key] = s.value; refreshControls(); refreshPlot(); });
       controls.push(() => { s.value = state.fan[key]; });
       return s;
@@ -1129,7 +1142,7 @@
       CAT = init.catalogue;
       PRESETS = init.views;
       VARS = Object.fromEntries(CAT.variables.map((v) => [v.name, v]));
-      samplesEl.value = PHONE ? 3000 : 10000;
+      samplesEl.value = PHONE ? 2000 : 5000;
       resetParams();
       renderSettings();
       buildControls();

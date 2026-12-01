@@ -1,57 +1,215 @@
-"""Monthly operations in orbit: degraded power, surviving GPUs, GPU-hours sold."""
-from dataclasses import dataclass
+"""The fleet in orbit, updated month by month.
 
+Every spacecraft ages each month: its solar panels degrade, GPUs fail, and the
+whole spacecraft may be lost. Once the panels can no longer power every rack,
+racks are throttled. Spacecraft retire at the end of their life (the last
+month may be partial).
+
+The fleet is held as running totals (pools) that decay each month, rather
+than one record per launch: degradation and failures are exponential, so a
+pool of spacecraft of mixed ages decays by the same monthly factor. Cohorts
+move between pools when they reach a known age (start of throttling, no
+power left, retirement). Each month therefore costs the same however many
+cohorts are in orbit.
+"""
 import numpy as np
 
-from .core import HOURS_PER_MONTH, safe_divide
-from .spacecraft import compute, solar
+from .core import HOURS_PER_MONTH, out, result, safe_divide
 
 
-@dataclass
-class Clock:
-    """Where we are in time for one month step."""
-    month: int
-    years: float        # time at the start of the month, in years
-    active: object      # fraction of this month in service (0, partial or 1)
+# ---------------------------------------------------------------------------
+# Per-spacecraft rates and the ages at which things change
+# ---------------------------------------------------------------------------
+
+class Ageing:
+    """Monthly factors and threshold ages (in months) for one spacecraft design."""
+
+    def __init__(self, craft, p):
+        f = craft.thermal.power_fraction
+        self.solar0 = craft.solar.power                          # W at launch
+        self.overhead = p.spacecraft.bus.overhead_power
+        self.needed = (1 + f) * craft.compute.power              # W to run every rack
+        self.gpus = craft.compute.gpus
+        self.compute_power = craft.compute.power
+        self.gpu_hours_full = craft.compute.gpus * HOURS_PER_MONTH * p.operations.utilisation
+
+        # Monthly survival and degradation factors
+        self.q_degrade = (1 - p.spacecraft.solar.degradation_per_year) ** (1 / 12)
+        self.q_gpu = (1 - p.spacecraft.compute.gpu_failure_rate) ** (1 / 12)
+        self.q_craft = (1 - p.fleet.spacecraft_loss_rate) ** (1 / 12)
+
+        # Age when racks start to be throttled (solar < overhead + racks), and
+        # when nothing can run (solar ≤ overhead). inf if never.
+        with np.errstate(divide='ignore', invalid='ignore'):
+            ln_q = np.log(self.q_degrade)
+            start = np.log(safe_divide(self.overhead + self.needed, self.solar0)) / ln_q
+            stop = np.log(safe_divide(self.overhead, self.solar0)) / ln_q
+        self.throttle_age = np.where(ln_q < 0, np.floor(np.nan_to_num(start, nan=np.inf)) + 1, np.inf)
+        self.dark_age = np.where(ln_q < 0, np.ceil(np.nan_to_num(stop, nan=np.inf)), np.inf)
+
+        # Retirement: active fraction of age a is clip(L - a, 0, 1)
+        self.life_months = p.operations.lifetime * 12
+        self.retire_age = np.ceil(self.life_months)              # first age with no service
+        self.last_age = self.retire_age - 1                      # last (maybe partial) month
+        self.last_fraction = self.life_months - self.last_age
+
+    def running_fraction(self, age):
+        """Fraction of racks one spacecraft can power at this age."""
+        solar = self.solar0 * self.q_degrade ** age
+        return np.clip(safe_divide(solar - self.overhead, self.needed), 0, 1)
 
 
-def get_clock(month, p):
-    lifetime_months = p.operations.lifetime * 12
-    return Clock(month=month, years=month / 12,
-                 active=np.clip(lifetime_months - month, 0, 1))
+# ---------------------------------------------------------------------------
+# What the fleet is doing in one month
+# ---------------------------------------------------------------------------
+
+@result
+class FleetMonth:
+    launched: object = out('Spacecraft launched this month', 'spacecraft', '', basis='fleet')
+    launched_total: object = out('Spacecraft launched to date', 'spacecraft', '', basis='fleet')
+    in_service: object = out('Spacecraft in service', 'spacecraft',
+                             'Launched, not yet lost or retired.', basis='fleet')
+    solar_power: object = out('Fleet solar power', 'W',
+                              'Output of every spacecraft in service, after degradation.', basis='fleet')
+    gpus_running: object = out('GPUs running', 'GPU',
+                               'GPUs alive and powered, averaged over the month.', basis='fleet')
+    compute_power: object = out('Fleet compute power running', 'W',
+                                'Power drawn by the running racks.', basis='fleet')
+    gpu_hours: object = out('GPU-hours sold', 'GPU-h', 'GPU-hours sold this month.', basis='fleet')
+    active: object = out('Spacecraft in their service life', 'spacecraft',
+                         'Launched and not retired (including any lost); sets running costs.',
+                         basis='fleet')
 
 
-@dataclass
-class Power:
-    solar: object             # array output this month, W
-    available: object         # power left for compute, W
-    running_fraction: object  # fraction of installed racks the power can run
+class Fleet:
+    """Running totals for the fleet, for every sample.
+
+    Pools (ages at the start of the month):
+      count     spacecraft in their service life (no losses), for running costs
+      craft     Σ N · q_craft^a                     spacecraft not lost
+      solar     Σ N · (q_craft · q_degrade)^a      for fleet solar power
+      full      Σ N · (q_craft · q_gpu)^a          cohorts powering every rack
+      part      Σ N · (q_craft · q_gpu)^a          cohorts being throttled
+      part_deg  Σ N · (q_craft · q_gpu · q_degrade)^a
+    Throttled cohorts run (solar0 · q_degrade^a − overhead) / needed of their
+    racks, so their GPU-hours follow from `part` and `part_deg`.
+    """
+
+    POOLS = ('count', 'craft', 'solar', 'full', 'part', 'part_deg')
+
+    def __init__(self, ageing, launches):
+        self.g = ageing
+        self.launches = launches                  # spacecraft launched each month (months × samples)
+        n = launches.shape[1]
+        for name in self.POOLS:
+            setattr(self, name, np.zeros(n))
+        self.launched_total = np.zeros(n)
+        self.cols = np.arange(n)
+
+    def cohort(self, month, age):
+        """Spacecraft launched `age` months before `month` (age per sample)."""
+        c = month - age
+        ok = np.isfinite(c) & (c >= 0) & (c < len(self.launches))
+        return np.where(ok, self.launches[np.where(ok, c, 0).astype(int), self.cols], 0.0)
+
+    def step(self, month):
+        """Age the fleet one month, add launches, move cohorts between pools,
+        retire, and return what the fleet does this month."""
+        a = self.g
+        q_compute = a.q_craft * a.q_gpu
+        if month > 0:                             # everything already in orbit ages
+            self.craft *= a.q_craft
+            self.solar *= a.q_craft * a.q_degrade
+            self.full *= q_compute
+            self.part *= q_compute
+            self.part_deg *= q_compute * a.q_degrade
+
+        # New launches (age 0)
+        new = self.launches[month] if month < len(self.launches) else np.zeros_like(self.count)
+        self.launched_total += new
+        for name in ('count', 'craft', 'solar', 'full'):
+            getattr(self, name)[:] += new
+
+        # Cohorts starting to be throttled, or going dark (before they retire)
+        moving = np.where(a.throttle_age < a.retire_age, self.cohort(month, a.throttle_age), 0)
+        moving = moving * q_compute ** np.nan_to_num(a.throttle_age, posinf=0)
+        self.full -= moving
+        into_part = np.where(a.dark_age > a.throttle_age, moving, 0)
+        self.part += into_part
+        self.part_deg += into_part * a.q_degrade ** np.nan_to_num(a.throttle_age, posinf=0)
+
+        dark = np.where((a.dark_age < a.retire_age) & (a.dark_age > a.throttle_age),
+                        self.cohort(month, a.dark_age), 0)
+        dark = dark * q_compute ** np.nan_to_num(a.dark_age, posinf=0)
+        self.part -= dark
+        self.part_deg -= dark * a.q_degrade ** np.nan_to_num(a.dark_age, posinf=0)
+
+        # Retirement at the end of life
+        k = a.retire_age
+        gone = self.cohort(month, k)
+        self.count -= gone
+        self.craft -= gone * a.q_craft ** k
+        self.solar -= gone * (a.q_craft * a.q_degrade) ** k
+        in_full = k <= a.throttle_age
+        in_part = (k > a.throttle_age) & (k <= a.dark_age)
+        weight = gone * q_compute ** k
+        self.full -= np.where(in_full, weight, 0)
+        self.part -= np.where(in_part, weight, 0)
+        self.part_deg -= np.where(in_part, weight * a.q_degrade ** k, 0)
+        tiny = 1e-9 * self.launched_total               # remove rounding noise
+        for name in self.POOLS:
+            pool = getattr(self, name)
+            pool[pool < tiny] = 0
+
+        # This month's totals
+        running = self.full + safe_divide(a.solar0 * self.part_deg - a.overhead * self.part,
+                                          np.where(a.needed > 0, a.needed, 1))
+        count, craft, solar = self.count.copy(), self.craft.copy(), a.solar0 * self.solar
+
+        # The cohort in its last month only serves part of it
+        last = self.cohort(month, a.last_age)
+        short = last * (1 - a.last_fraction)
+        age = a.last_age
+        count -= short
+        craft -= short * a.q_craft ** age
+        solar -= short * a.solar0 * (a.q_craft * a.q_degrade) ** age
+        running -= short * q_compute ** age * a.running_fraction(age)
+
+        running = np.maximum(running, 0)      # spacecraft-equivalents with every rack running
+        return FleetMonth(
+            launched=new, launched_total=self.launched_total.copy(),
+            in_service=np.maximum(craft, 0), solar_power=np.maximum(solar, 0),
+            gpus_running=running * a.gpus,
+            compute_power=running * a.compute_power,
+            gpu_hours=running * a.gpu_hours_full,
+            active=np.maximum(count, 0),
+        )
 
 
-def get_power(craft, p, clock):
-    """Solar output degrades, so racks may have to be throttled late in life."""
-    solar_now = solar.power_at(craft.solar, p.spacecraft.solar, clock.years)
-    available = compute.available_power(solar_now, p.spacecraft.bus.overhead_power,
-                                        craft.thermal.power_fraction)
-    running = np.minimum(safe_divide(available, craft.compute.power), 1)
-    return Power(solar=solar_now, available=available, running_fraction=running)
+# ---------------------------------------------------------------------------
+# One spacecraft at the end of its life
+# ---------------------------------------------------------------------------
+
+@result
+class EndOfLife:
+    solar_power: object = out('Solar panel power, EOL', 'W',
+                              'One spacecraft in its last month of service.')
+    running_fraction: object = out('Racks running, EOL', '',
+                                   'Fraction of racks the degraded panels can still power.',
+                                   basis='intensive')
+    gpus_alive: object = out('GPUs not failed, EOL', '', 'Fraction of GPUs still working.',
+                             basis='intensive')
+    survival: object = out('Chance spacecraft survives to EOL', '',
+                           'Probability the spacecraft is not lost before its last month.',
+                           basis='intensive')
 
 
-@dataclass
-class Operations:
-    spacecraft_alive_fraction: object  # spacecraft not yet lost (expected, fleet-wide)
-    gpus_alive_fraction: object   # GPUs not yet failed
-    running_fraction: object      # of installed GPUs actually earning
-    gpu_hours: object             # GPU-hours sold this month
-
-
-def get_space_operations(craft, power, p, clock):
-    """Whole spacecraft are occasionally lost; GPUs fail without repair;
-    power limits how many of the rest can run."""
-    spacecraft_alive = (1 - p.fleet.spacecraft_loss_rate) ** clock.years
-    gpus_alive = (1 - p.spacecraft.compute.gpu_failure_rate) ** clock.years
-    running = power.running_fraction * gpus_alive * spacecraft_alive
-    gpu_hours = (craft.compute.gpus * HOURS_PER_MONTH * p.operations.utilisation
-                 * running * clock.active)
-    return Operations(spacecraft_alive_fraction=spacecraft_alive, gpus_alive_fraction=gpus_alive,
-                      running_fraction=running, gpu_hours=gpu_hours)
+def end_of_life(ageing):
+    """One spacecraft in its last month (read from the same ageing rules)."""
+    age = ageing.last_age
+    return EndOfLife(
+        solar_power=ageing.solar0 * ageing.q_degrade ** age,
+        running_fraction=ageing.running_fraction(age),
+        gpus_alive=ageing.q_gpu ** age,
+        survival=ageing.q_craft ** age,
+    )

@@ -11,10 +11,11 @@ from . import bus, compute, solar, thermal
 class Totals:
     mass: object = out('Total spacecraft mass', 'kg',
                        'Solar + radiators + compute + structure + bus.')
-    hardware_cost: object = out('Spacecraft cost excluding racks', '$',
-                                'Solar + radiators + structure + bus.')
-    cost: object = out('Total spacecraft cost', '$',
-                       'Hardware + racks, before launch and insurance.')
+    hardware_cost: object = out('Spacecraft cost excluding racks, first unit', '$',
+                                'Solar + radiators + structure + bus, before fleet learning.')
+    cost: object = out('Total spacecraft cost, first unit', '$',
+                       'Hardware + racks before fleet learning, launch and insurance. '
+                       'See capital cost for the fleet average.')
 
 
 @result

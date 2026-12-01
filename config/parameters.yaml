@@ -38,6 +38,11 @@ simulation:
     unit: ''
     description: Seed for the random number generator, so a run can be reproduced.
     value: 1
+  build_horizon:
+    label: Longest build-out
+    unit: yr
+    description: Spacecraft that would launch later than this are not built, so very large fleets are cut off at the number that can be launched in time.
+    value: 30
 
 environment:
   label: Environment
@@ -215,7 +220,7 @@ spacecraft:
     rack_price:
       label: Rack price
       unit: $
-      description: Purchase price of one rack (same in space and on the ground).
+      description: List price of one rack (the first unit). In space, the fleet's manufacturing learning rate brings the average rack cost down; the ground data centre pays this price.
       range: [6.0e6, 9.0e6]
     gpu_failure_rate:
       label: GPU failure rate in orbit
@@ -329,6 +334,27 @@ fleet:
     unit: ''
     description: Learning can never cut a unit's cost below this fraction of the first unit (0.5 = at most 50 % cheaper). Applies to manufacturing and launches.
     value: 0.5
+
+deployment:
+  label: Deployment
+  launches_start:
+    label: Launch rate at start
+    unit: /month
+    description: Launches per month when the build-out begins.
+    range: [5, 15]
+    bounds: [0.1, .inf]
+  launches_max:
+    label: Launch rate at full scale
+    unit: /month
+    description: Launches per month once the ramp-up is complete.
+    range: [50, 150]
+    bounds: [0.1, .inf]
+  ramp_time:
+    label: Ramp-up time
+    unit: yr
+    description: Time for the launch rate to rise linearly from the starting rate to full scale.
+    range: [3, 6]
+    bounds: [0, .inf]
 
 operations:
   label: Operations

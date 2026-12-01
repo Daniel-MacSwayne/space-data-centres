@@ -28,15 +28,15 @@ class SpaceCapital:
 
 @result
 class GroundCapital:
-    compute: object = out('Compute cost, ground', '$', 'The same racks as the spacecraft.')
+    compute: object = out('Compute cost, ground', '$',
+                          'The same racks as the spacecraft, at list price (no learning).')
     facility: object = out('Facility cost, ground', '$',
                            'Facility cost per GW × compute power.')
     total: object = out('Capital cost, ground', '$', 'Racks + facility.')
 
 
-def space_capital(craft, launch, p):
-    """Capital cost of one spacecraft, averaged over the fleet."""
-    size = p.fleet.size
+def space_capital(craft, launch, p, size):
+    """Capital cost of one spacecraft, averaged over a fleet of `size` built."""
     floor = p.fleet.learning_floor
     manufacturing = average_learning_factor(size, p.fleet.manufacturing_learning_rate, floor)
     n_launches = launches_needed(size, launch.spacecraft_per_launch)

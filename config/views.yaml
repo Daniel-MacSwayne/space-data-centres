@@ -101,12 +101,12 @@
       type: fan
       series: space.cash
       per: capital
-    - name: Fraction of GPUs running
+    - name: Spacecraft in service
       type: fan
-      series: space.running_fraction
+      series: fleet.in_service
     - name: GPU-hours sold per month per GW
       type: fan
-      series: space.gpu_hours
+      series: fleet.gpu_hours
       per: GW
 
 - group: Histograms

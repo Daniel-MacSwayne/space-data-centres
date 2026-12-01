@@ -1,26 +1,25 @@
-"""Monthly operations of the equivalent ground data centre (same compute)."""
+"""Monthly running costs, and the ground data centre's operations.
+
+The ground data centre is built on the same schedule as the space fleet,
+with the same compute per spacecraft-equivalent. Failed GPUs are replaced,
+so everything runs until the end of its life.
+"""
 from .core import HOURS_PER_MONTH
-from .operations import Operations
 
 
-def get_ground_operations(craft, p, clock):
-    """Failed GPUs are replaced on the ground, so everything keeps running."""
-    gpu_hours = (craft.compute.gpus * HOURS_PER_MONTH * p.operations.utilisation
-                 * clock.active)
-    return Operations(spacecraft_alive_fraction=1.0, gpus_alive_fraction=1.0,
-                      running_fraction=1.0, gpu_hours=gpu_hours)
-
-
-def get_ground_costs(craft, p, clock):
-    """Running costs this month: operations + electricity."""
+def space_costs(craft, p, active):
+    """Running costs this month for `active` spacecraft: operations only."""
     gw = craft.compute.power / 1e9
-    operations = p.operations.operations_cost * gw / 12 * clock.active
+    return {'operations': p.operations.operations_cost * gw / 12 * active}
+
+
+def ground_costs(craft, p, active):
+    """Running costs this month for `active` ground equivalents."""
+    gw = craft.compute.power / 1e9
     kwh = craft.compute.power / 1e3 * HOURS_PER_MONTH * p.ground.pue
-    electricity = kwh * p.ground.electricity_price * clock.active
-    return {'operations': operations, 'electricity': electricity}
+    return {'operations': p.operations.operations_cost * gw / 12 * active,
+            'electricity': kwh * p.ground.electricity_price * active}
 
 
-def get_space_costs(craft, p, clock):
-    """Running costs in orbit this month: operations only (sunlight is free)."""
-    gw = craft.compute.power / 1e9
-    return {'operations': p.operations.operations_cost * gw / 12 * clock.active}
+def ground_gpu_hours(craft, p, active):
+    return craft.compute.gpus * HOURS_PER_MONTH * p.operations.utilisation * active

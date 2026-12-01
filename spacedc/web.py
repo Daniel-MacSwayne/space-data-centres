@@ -8,7 +8,7 @@ import numpy as np
 
 from . import metrics
 from .config import build_tree, load_config, parameter_specs
-from .history import SERIES
+from .history import GROUPS as SERIES_GROUPS
 from .results import GROUP_LABELS
 from .simulation import run, simulate
 
@@ -26,7 +26,7 @@ def catalogue(config_text=None):
     from .config import to_numbers
     config = to_numbers(yaml.safe_load(config_text)) if config_text else load_config()
     STATE['config'] = config
-    r = run(config, n=8, seed=0, record=[])
+    r = run(config, n=8, seed=0)
     groups = {}
     for name in r.variables:
         parts = name.split('.')
@@ -41,8 +41,12 @@ def catalogue(config_text=None):
                       for name, v in r.variables.items()],
         'groups': groups,
         'normalisers': {k: {'label': v[0], 'unit': v[1]} for k, v in metrics.NORMALISERS.items()},
-        'series': {k: {'label': v[0], 'unit': v[1], 'normalisable': v[3] != 'intensive'}
-                   for k, v in SERIES.items()},
+        # Every monthly series the simulation records, for plots over time
+        'series': {name: {'label': r.history.meta(name)['label'], 'unit': r.history.meta(name)['unit'],
+                          'description': r.history.meta(name).get('description', ''),
+                          'normalisable': r.history.meta(name).get('basis') != 'intensive'}
+                   for name in r.history.names},
+        'series_groups': SERIES_GROUPS,
         'target': TARGET,
     }
 
@@ -93,7 +97,7 @@ def sample(index):
     r = STATE['results']
     index = int(index)
     values = {name: float(np.asarray(v['value'])[index]) for name, v in r.variables.items()}
-    path = {name: _list(series[:, index]) for name, series in r.history.series.items()}
+    path = {name: _list(r.history.column(name, index)) for name in r.history.names}
     return {'values': values, 'path': path, 'months': _list(r.history.months / 12)}
 
 
@@ -117,7 +121,7 @@ def sensitivity(index, step=0.1):
         lo, hi = bounds.get(name, [-np.inf, np.inf])
         flat[name][1 + 2 * i] = np.clip(base[name] * (1 - step), lo, hi)
         flat[name][2 + 2 * i] = np.clip(base[name] * (1 + step), lo, hi)
-    out = simulate(build_tree(flat, rows), r.config, record=[])
+    out = simulate(build_tree(flat, rows), r.config, record=False)
     target = out.value(TARGET)
     if not np.isfinite(target[0]):
         return []
