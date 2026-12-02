@@ -1,111 +1,94 @@
-"""The simulation.
+"""The simulation: every sample's spacecraft, fleet and books, month by month.
 
-    design the spacecraft (t = 0)
-    for each month:
-        launch this month's spacecraft
-        age the fleet: degradation, failures, losses, throttling, retirement
-        record capital, revenue and costs (space, and the ground equivalent)
+    for month in months:
+        fleet = Fleet.Step_(month)                 # age, retire, launch; book costs
+        Ground_Data_Centre.Step_(month, fleet)     # the same compute on the ground
+    settle both books (cost-plus pricing)
+
+Usage:
+    inputs = Config_.Load_().Sample_(n=1000, seed=1)
+    results = Simulation_(inputs).Run_()
+    results.Value_('Fleet.Finance.Breakeven_Price')
 """
 import numpy as np
 
-from . import capital as capital_
-from . import deployment as deployment_
-from . import finance, ground, market, operations, steady
-from .config import load_config, sample_parameters
-from .history import History
-from .launch import plan_launch
-from .results import Results
-from .spacecraft import design_spacecraft
+from .component import Component_
+from .economics import Market_, Operations_, Scale_Efficiency_
+from .finance import Comparison_, Market_Month_
+from .fleet import Fleet_
+from .ground import Ground_Data_Centre_
+from .launch import Deployment_, Launch_Vehicle_
+from .results import Results_
+from .spacecraft import Spacecraft_
+from .steady_state import Steady_State_
 
 
-def run(config=None, n=None, seed=None, overrides=None, record=True):
-    """Run the Monte Carlo simulation.
+class History_:
+    """Every monthly series for every sample, recorded as the simulation runs."""
+    GROUPS = {'Fleet': 'Fleet', 'Market': 'Market',
+              'Fleet.Finance': 'Finance, space', 'Ground_Data_Centre.Finance': 'Finance, ground'}
 
-    config     parsed YAML (default: config/parameters.yaml)
-    n, seed    samples and random seed (default: from the config)
-    overrides  {'spacecraft.solar.area': {'range': [500, 5000]}, ...}
-    record     keep the monthly series (needed for plots over time)
-    """
-    config = config or load_config()
-    p = sample_parameters(config, n, seed, overrides)
-    return simulate(p, config, record)
+    def __init__(self, n_months, n):
+        self.Months = np.arange(n_months)
+        self.N = n
+        self.Series, self.Meta = {}, {}
 
-
-def simulate(p, config, record=True):
-    # Faulty samples (no racks, too heavy to launch) give inf/NaN on purpose
-    with np.errstate(divide='ignore', invalid='ignore', over='ignore'):
-        return _simulate(p, config, record)
-
-
-def duration_months(config):
-    return int(round(config['simulation']['simulation_duration']['value'] * 12))
-
-
-def _simulate(p, config, record=True):
-    # ---- Design one spacecraft (t = 0) ----
-    craft = design_spacecraft(p)
-    launch = plan_launch(craft, p)
-    ground_capital = capital_.ground_capital(craft, p)
-
-    n_months = duration_months(config)
-    ageing = operations.Ageing(craft, p)
-    fleet = operations.Fleet(ageing, n_months, p.n)
-    builder = capital_.Builder(craft, launch, p)
-    space = finance.Ledger(n_months, p.n, p.economics.market.discount_rate)
-    earth = finance.Ledger(n_months, p.n, p.economics.market.discount_rate)
-    history = History(n_months, p.n) if record else None
-    in_service = np.zeros((n_months, p.n))
-
-    def launch_rule(month, still_in_service):
-        """Top the constellation up, within the launch rate."""
-        return deployment_.launches_this_month(p, month, launch.spacecraft_per_launch,
-                                               still_in_service)
-
-    # ---- Monthly time steps ----
-    for month in range(n_months):
-        state, priced_space, priced_ground = fleet.step(month, launch_rule)   # age, retire, launch
-        in_service[month] = state.in_service
-
-        capital, launch_insurance = builder.build(state.launched)
-        space.record_month(
-            month, capital=capital, gpu_hours=state.gpu_hours, priced_hours=priced_space,
-            costs=ground.space_costs(craft, p, state.in_service, builder.average_spacecraft_cost,
-                                     launch_insurance))
-        earth.record_month(
-            month, capital={'racks': state.launched * ground_capital.compute,
-                            'facility': state.launched * ground_capital.facility},
-            gpu_hours=ground.ground_gpu_hours(craft, p, state.active), priced_hours=priced_ground,
-            costs=ground.ground_costs(craft, p, state.active))
-
-        if record:
-            history.record(month, fleet=state)
-
-    # ---- Pricing: cost-plus, now that every cost is known ----
-    multiple = p.economics.market.price_multiple
-    space_life, space_months, space_price = space.settle(multiple)
-    ground_life, ground_months, _ = earth.settle(multiple)
-    if record:
-        average_price = finance.safe_divide(space_months.revenue, space.hours)
-        history.record(None, market=market.MarketMonth(gpu_hour_price=average_price),
-                       space=space_months, ground=ground_months)
-
-    # ---- Results ----
-    deploy = deployment_.summarise(fleet.launches, in_service, launch.spacecraft_per_launch, p)
-    space_capital = builder.summarise()
-    return Results(
-        params=p, config=config, spacecraft=craft, launch=launch, deployment=deploy,
-        end_of_life=operations.end_of_life(ageing),
-        capital=capital_.Capital(space=space_capital, ground=ground_capital),
-        costs=finance.Costs(space=finance.space_costs(space), ground=finance.ground_costs(earth)),
-        finance=finance.Finance(space=space_life, ground=ground_life,
-                                comparison=finance.compare(space_life, ground_life)),
-        breakdown=finance.Breakdown(space=finance.space_breakdown(craft, space),
-                                    ground=finance.ground_breakdown(earth)),
-        steady_state=steady.steady_state(ageing, craft, space_capital, ground_capital, launch, p),
-        history=history,
-    )
+    def Record_(self, month, group, record, suffix=''):
+        """Store a record's fields for one month, or (month None) whole series."""
+        for output in record.Outputs_():
+            name = f'{group}.{output.Name}'
+            if name not in self.Series:
+                self.Series[name] = np.zeros((len(self.Months), self.N), np.float32)
+                self.Meta[name] = dict(output.Meta_(suffix), group=group)
+            value = getattr(record, output.Name)
+            if month is None:
+                self.Series[name][:] = np.broadcast_to(value, self.Series[name].shape)
+            else:
+                self.Series[name][month] = value
 
 
-def simulate_path(results, index):
-    """Re-run one sample (for the path view)."""
-    return simulate(results.params.select(index), results.config)
+class Simulation_(Component_):
+    Children = ('Environment', 'Spacecraft', 'Launch_Vehicle', 'Deployment', 'Fleet', 'Scale_Efficiency',
+                'Operations', 'Market', 'Ground_Data_Centre', 'Comparison', 'Steady_State')
+
+    def __init__(self, Inputs, Record=True):
+        """Inputs: the sampled config (Config_.Sample_). Record: keep the
+        monthly series (needed for plots over time)."""
+        super().__init__()
+        self.Sampled, self.Config, self.N = Inputs, Inputs.Config, Inputs.N
+        self.Months = range(self.Config.Duration_Months)
+        n_months = len(self.Months)
+        with np.errstate(all='ignore'):           # faulty samples give inf / NaN on purpose
+            self.Environment = Component_(Inputs.Environment)
+            self.Spacecraft = Spacecraft_(Inputs.Spacecraft, self.Environment)
+            self.Launch_Vehicle = Launch_Vehicle_(Inputs.Launch_Vehicle, self.Spacecraft)
+            self.Deployment = Deployment_(Inputs.Deployment, self.Launch_Vehicle)
+            self.Market = Market_(Inputs.Market)
+            self.Operations = Operations_(Inputs.Operations, self.Spacecraft)
+            self.Scale_Efficiency = Scale_Efficiency_(Inputs.Scale_Efficiency, self.Spacecraft, self.Launch_Vehicle)
+            self.Fleet = Fleet_(Inputs.Fleet, self.Spacecraft, self.Deployment, self.Scale_Efficiency,
+                                self.Operations, self.Market, n_months)
+            self.Ground_Data_Centre = Ground_Data_Centre_(Inputs.Ground_Data_Centre, self.Spacecraft,
+                                                          self.Operations, self.Market, n_months)
+            self.Comparison = Comparison_(self.Fleet.Finance, self.Ground_Data_Centre.Finance)
+            self.Steady_State = Steady_State_(self.Fleet, self.Ground_Data_Centre, self.Launch_Vehicle,
+                                              self.Operations)
+        self.History = History_(n_months, self.N) if Record else None
+
+    def Run_(self):
+        with np.errstate(all='ignore'):
+            for month in self.Months:
+                fleet = self.Fleet.Step_(month)
+                self.Ground_Data_Centre.Step_(month, fleet)
+                if self.History:
+                    self.History.Record_(month, 'Fleet', fleet)
+
+            # Cost-plus pricing, now that every cost is known
+            space = self.Fleet.Settle_()
+            ground = self.Ground_Data_Centre.Settle_()
+            if self.History:
+                price = Market_Month_(GPU_Hour_Price=space.Revenue / self.Fleet.Finance.Monthly_Hours)
+                self.History.Record_(None, 'Market', price)
+                self.History.Record_(None, 'Fleet.Finance', space)
+                self.History.Record_(None, 'Ground_Data_Centre.Finance', ground, ' (ground)')
+            return Results_(self)

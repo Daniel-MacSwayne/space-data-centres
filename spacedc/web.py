@@ -1,191 +1,219 @@
-"""The functions the website calls (through Pyodide).
+"""What the website calls (through Pyodide): the Explorer object.
 
-The latest run is kept in memory; plots then ask for the data they need.
-Everything returned is plain Python (dicts, lists, floats) so it converts
-cleanly to JavaScript.
+The latest run is kept; plots then ask for the data they need. Everything
+returned is plain Python (dicts, lists, floats) so it converts cleanly to
+JavaScript.
 """
 import numpy as np
+import yaml
 
-from . import metrics
-from .config import build_tree, load_config, parameter_specs
-from .history import GROUPS as SERIES_GROUPS
-from .results import GROUP_LABELS
-from .simulation import run, simulate
-
-STATE = {'config': None, 'results': None}
-TARGET = 'finance.space.cost_per_gpu_hour'
+from .config import CONFIG_FOLDER, Config_, Inputs_
+from .results import NORMALISERS, Normaliser_, Results_
+from .simulation import History_, Simulation_
 
 
-def _list(a):
-    return np.asarray(a, dtype=float).tolist()
+def To_List_(values):
+    return np.asarray(values, dtype=float).tolist()
 
 
-def catalogue(config_text=None):
-    """Everything the interface needs to build itself."""
-    import yaml
-    from .config import to_numbers
-    config = to_numbers(yaml.safe_load(config_text)) if config_text else load_config()
-    STATE['config'] = config
-    r = run(config, n=8, seed=0)
-    groups = {}
-    for name in r.variables:
-        parts = name.split('.')
-        for i in range(1, len(parts)):
-            path = '.'.join(parts[:i])
-            groups.setdefault(path, r.group_label(path))
-    return {
-        'parameters': [dict(name=name, **spec) for name, spec in parameter_specs(config)],
-        'variables': [dict(name=name, label=v['label'], unit=v['unit'],
-                           description=v['description'], input=v['input'],
-                           basis=v.get('basis', 'intensive'),
-                           normalisable=metrics.can_normalise(v))
-                      for name, v in r.variables.items()],
-        'groups': groups,
-        'normalisers': {k: {'label': v[0], 'unit': v[1]} for k, v in metrics.NORMALISERS.items()},
-        # Every monthly series the simulation records, for plots over time
-        'series': {name: {'label': r.history.meta(name)['label'], 'unit': r.history.meta(name)['unit'],
-                          'description': r.history.meta(name).get('description', ''),
-                          'normalisable': r.history.meta(name).get('basis') != 'intensive'}
-                   for name in r.history.names},
-        'series_groups': SERIES_GROUPS,
-        'target': TARGET,
-    }
+class Explorer_:
+    TARGET = Results_.TARGET
+
+    def __init__(self):
+        self.Config = None
+        self.Results = None
+
+    # ---- Setting up ----
+
+    def Catalogue_(self, config_text=None):
+        """Everything the interface needs to build itself."""
+        self.Config = Config_.From_Text_(config_text) if config_text else Config_.Load_()
+        sample = Simulation_(self.Config.Sample_(n=8, seed=0)).Run_()
+        folders = self.Folders_(sample)
+        inputs = sorted(self.Config.Model_Parameters.values(), key=lambda p: self.Order_(folders[p.Name]))
+        variables = [dict(name=p.Name, folder=folders[p.Name], **self.Describe_(sample.Variables[p.Name]))
+                     for p in inputs]
+        variables += [dict(name=name, folder=name, **self.Describe_(v))
+                      for name, v in sample.Variables.items() if not v['input']]
+        history = sample.History
+        return {
+            'parameters': [dict(name=p.Name, folder=folders[p.Name], **p.Spec) for p in inputs],
+            'variables': variables,
+            'groups': self.Folder_Labels_(sample, folders),
+            'normalisers': {k: {'label': n.Label, 'unit': n.Unit} for k, n in NORMALISERS.items()},
+            'series': {name: dict(label=m['label'], unit=m['unit'], description=m['description'],
+                                  group=m['group'], normalisable=m['basis'] != 'intensive')
+                       for name, m in history.Meta.items()},
+            'series_groups': History_.GROUPS,
+            'target': self.TARGET,
+        }
+
+    @staticmethod
+    def Describe_(variable):
+        return dict(label=variable['label'], unit=variable['unit'], description=variable['description'],
+                    input=variable['input'], basis=variable['basis'],
+                    normalisable=Normaliser_.Applies_(variable))
+
+    def Folders_(self, sample):
+        """Website folder path of every input. Costs live with their component in
+        the code but are shown under Economics (`website_folder` in the config)."""
+        folders = {}
+        for name, parameter in self.Config.Model_Parameters.items():
+            folders[name] = name
+            *groups, leaf = name.split('.')
+            if 'website_folder' in parameter.Spec:
+                folders[name] = f"{parameter.Spec['website_folder']}.{leaf}"
+                continue
+            for i in range(len(groups), 0, -1):
+                group = self.Config.Node_('.'.join(groups[:i]))
+                if 'website_folder' in group:
+                    folders[name] = f"{group['website_folder']}.{name}"
+                    break
+        return folders
+
+    def Order_(self, folder):
+        order = self.Config.Tree['website']['order']
+        return next((i for i, prefix in enumerate(order) if folder == prefix or folder.startswith(prefix + '.')),
+                    len(order))
+
+    def Folder_Labels_(self, sample, folders):
+        """{folder path: label} for every folder on the website."""
+        code = sample.Simulation.Folders_()
+        labels = dict(code)
+        for folder in folders.values():
+            parts = folder.split('.')[:-1]
+            for i in range(1, len(parts) + 1):
+                path = '.'.join(parts[:i])
+                if path not in labels:
+                    tail = '.'.join(parts[1:i])          # e.g. Economics.Operations -> Operations
+                    labels[path] = code.get(tail) or path.split('.')[-1].replace('_', ' ')
+        labels.update(self.Config.Tree['website']['labels'])
+        return labels
+
+    def Views_(self, text=None):
+        """Preset views from config/views.yaml."""
+        return yaml.safe_load(text if text is not None else (CONFIG_FOLDER / 'views.yaml').read_text(encoding='utf-8'))
+
+    # ---- Running ----
+
+    def Simulate_(self, overrides, n, seed):
+        """Run with the interface's settings. Returns a short status."""
+        inputs = self.Config.With_(overrides).Sample_(n=int(n), seed=int(seed))
+        self.Results = Simulation_(inputs).Run_()
+        return {'n': self.Results.N, 'valid': int(self.Results.Valid.sum()),
+                'months': len(self.Results.History.Months)}
+
+    # ---- Plot data ----
+
+    def Points_(self, axes):
+        """Scatter data. axes: {'x': {'name':..., 'per':..., 'log':...}, ...}.
+        Values for valid samples only, with their sample indices."""
+        r = self.Results
+        keep = r.Valid.copy()
+        found = {}
+        for axis, spec in axes.items():
+            values, label, unit = r.Normalised_(spec['name'], spec.get('per', 'none'))
+            values = np.broadcast_to(values, (r.N,))
+            keep &= np.isfinite(values)
+            if spec.get('log'):
+                keep &= values > 0
+            found[axis] = {'values': values, 'label': label, 'unit': unit}
+        index = np.flatnonzero(keep)
+        for axis in found:
+            found[axis]['values'] = To_List_(found[axis]['values'][index])
+        return {'index': index.tolist(), 'axes': found, 'n': r.N}
+
+    def Fan_(self, series, per='none', yearly=False):
+        f = self.Results.Fan_(series, per, yearly=bool(yearly))
+        return {'quantiles': f['quantiles'], 'bands': [To_List_(b) for b in f['bands']],
+                'time': To_List_(f['time'] / (1 if yearly else 12)), 'label': f['label'], 'unit': f['unit']}
+
+    def Histogram_(self, name, per='none'):
+        r = self.Results
+        values, label, unit = r.Normalised_(name, per)
+        values = np.broadcast_to(values, (r.N,))[r.Valid]
+        return {'values': To_List_(values[np.isfinite(values)]), 'label': label, 'unit': unit,
+                'n': int(r.Valid.sum())}
+
+    # ---- One sample ----
+
+    def Sample_(self, index):
+        """Every variable for one sample, plus its monthly path."""
+        r, index = self.Results, int(index)
+        h = r.History
+        return {'values': {name: float(v['value'][index]) for name, v in r.Variables.items()},
+                'path': {name: To_List_(series[:, index]) for name, series in h.Series.items()},
+                'months': To_List_(h.Months / 12)}
+
+    def Cheapest_(self):
+        """Index of the valid sample with the lowest GPU-hour cost."""
+        r = self.Results
+        cost = np.where(r.Valid, r.Value_(self.TARGET), np.inf)
+        return int(np.argmin(cost)) if np.isfinite(cost.min()) else -1
+
+    def Sensitivity_(self, index, step=0.1):
+        """% change in the GPU-hour cost when each input moves by ±step on its own.
+
+        Every case runs in one vectorised simulation: row 0 is the sample
+        itself, then a −step and a +step row for every input. Moves stop at
+        each parameter's physical bounds (a learning rate cannot exceed 1)."""
+        r, index = self.Results, int(index)
+        base = {name: float(values[index]) for name, values in r.Inputs.Flat.items()}
+        names = [name for name, value in base.items() if value != 0]
+        rows = 1 + 2 * len(names)
+        values = {name: np.full(rows, value) for name, value in base.items()}
+        for i, name in enumerate(names):
+            low, high = r.Config.Parameters[name].Bounds
+            values[name][1 + 2 * i] = np.clip(base[name] * (1 - step), low, high)
+            values[name][2 + 2 * i] = np.clip(base[name] * (1 + step), low, high)
+        moved = Simulation_(Inputs_.From_Values_(r.Config, values, rows), Record=False).Run_()
+        target = moved.Value_(self.TARGET)
+        if not np.isfinite(target[0]):
+            return []
+        change = (target / target[0] - 1) * 100
+        found = [{'name': name, 'down': float(change[1 + 2 * i]), 'up': float(change[2 + 2 * i])}
+                 for i, name in enumerate(names)]
+        size = lambda d: max(abs(d['down']) if np.isfinite(d['down']) else 1e9,   # noqa: E731
+                             abs(d['up']) if np.isfinite(d['up']) else 1e9)
+        return sorted([d for d in found if size(d) > 0.05], key=size, reverse=True)
+
+    # ---- All samples ----
+
+    def Drivers_(self):
+        """Share of the spread in log(GPU-hour cost) explained by each sampled
+        input (log-linear least squares over valid samples)."""
+        r = self.Results
+        y = r.Value_(self.TARGET)
+        ok = r.Valid & (y > 0)
+        sampled = [name for name, values in r.Inputs.Flat.items() if np.ptp(values) > 0]
+        if ok.sum() < len(sampled) + 10:
+            return {'r2': None, 'drivers': []}
+        X = np.column_stack([np.log(r.Inputs.Flat[name][ok]) for name in sampled])
+        log_y = np.log(y[ok])
+        A = np.column_stack([np.ones(len(log_y)), X])
+        coefficients = np.linalg.lstsq(A, log_y, rcond=None)[0]
+        r2 = 1 - np.var(log_y - A @ coefficients) / np.var(log_y)
+        share = coefficients[1:] ** 2 * X.var(0) / log_y.var()
+        found = [{'name': name, 'share': float(s), 'elasticity': float(b),
+                  'range_factor': float(np.exp(b * (high - low)))}
+                 for name, s, b, low, high in zip(sampled, share, coefficients[1:], X.min(0), X.max(0))]
+        return {'r2': float(r2), 'drivers': sorted(found, key=lambda d: -d['share'])}
+
+    def Export_CSV_(self, axes):
+        """CSV of the plotted points: sample index, plotted values, then every input."""
+        r = self.Results
+        points = self.Points_(axes)
+        index = np.asarray(points['index'], dtype=int)
+        columns = [('sample', index)]
+        for data in points['axes'].values():
+            heading = f"{data['label']} ({data['unit']})" if data['unit'] else data['label']
+            columns.append((heading, np.asarray(data['values'])))
+        for name, values in r.Inputs.Flat.items():
+            columns.append((name, values[index]))
+        lines = [','.join(f'"{heading}"' for heading, _ in columns)]
+        for row in zip(*(column for _, column in columns)):
+            lines.append(','.join(repr(float(x)) if i else str(int(x)) for i, x in enumerate(row)))
+        return '\n'.join(lines)
 
 
-def simulate_run(overrides, n, seed):
-    """Run with the interface's settings. Returns a short status."""
-    r = run(STATE['config'], n=int(n), seed=int(seed), overrides=overrides)
-    STATE['results'] = r
-    return {'n': r.n, 'valid': int(r.valid.sum()), 'months': len(r.history.months)}
-
-
-def points(axes):
-    """Scatter data. axes: {'x': {'name':..., 'per':...}, 'y': ..., ...}.
-    Returns values for valid samples only, with their sample indices."""
-    r = STATE['results']
-    keep = r.valid.copy()
-    out = {}
-    for axis, spec in axes.items():
-        values, label, unit = metrics.normalise(r, spec['name'], spec.get('per', 'none'))
-        values = np.broadcast_to(values, (r.n,))
-        keep &= np.isfinite(values)
-        if spec.get('log'):
-            keep &= values > 0
-        out[axis] = {'values': values, 'label': label, 'unit': unit}
-    index = np.flatnonzero(keep)
-    for axis in out:
-        out[axis]['values'] = _list(out[axis]['values'][index])
-    return {'index': index.tolist(), 'axes': out, 'n': r.n}
-
-
-def fan(series, per='none', yearly=False):
-    f = STATE['results'].fan(series, per, yearly=bool(yearly))
-    return {'quantiles': f['quantiles'], 'bands': [_list(b) for b in f['bands']],
-            'time': _list(f['time'] / (1 if yearly else 12)),
-            'label': f['label'], 'unit': f['unit']}
-
-
-def histogram(name, per='none'):
-    r = STATE['results']
-    values, label, unit = metrics.normalise(r, name, per)
-    values = np.broadcast_to(values, (r.n,))[r.valid]
-    values = values[np.isfinite(values)]
-    return {'values': _list(values), 'label': label, 'unit': unit, 'n': int(r.valid.sum())}
-
-
-def sample(index):
-    """Every variable for one sample, plus its monthly path."""
-    r = STATE['results']
-    index = int(index)
-    values = {name: float(np.asarray(v['value'])[index]) for name, v in r.variables.items()}
-    path = {name: _list(r.history.column(name, index)) for name in r.history.names}
-    return {'values': values, 'path': path, 'months': _list(r.history.months / 12)}
-
-
-def sensitivity(index, step=0.1):
-    """% change in the target when each input moves by ±step on its own.
-
-    All cases run as one vectorised simulation: row 0 is the sample itself,
-    then a −step and a +step row for every input.
-    """
-    r = STATE['results']
-    index = int(index)
-    base = {k: float(np.broadcast_to(v, (r.n,))[index]) for k, v in r.params.flat.items()}
-    names = [k for k, v in base.items() if v != 0]
-    rows = 1 + 2 * len(names)
-    flat = {k: np.full(rows, v) for k, v in base.items()}
-    # Moves are clipped to each parameter's physical bounds (e.g. a learning
-    # rate cannot go above 1), so a side can be smaller than ±step, or zero.
-    bounds = {name: spec.get('bounds', [-np.inf, np.inf])
-              for name, spec in parameter_specs(r.config)}
-    for i, name in enumerate(names):
-        lo, hi = bounds.get(name, [-np.inf, np.inf])
-        flat[name][1 + 2 * i] = np.clip(base[name] * (1 - step), lo, hi)
-        flat[name][2 + 2 * i] = np.clip(base[name] * (1 + step), lo, hi)
-    out = simulate(build_tree(flat, rows), r.config, record=False)
-    target = out.value(TARGET)
-    if not np.isfinite(target[0]):
-        return []
-    change = (target / target[0] - 1) * 100
-    result = [{'name': name, 'down': float(change[1 + 2 * i]), 'up': float(change[2 + 2 * i])}
-              for i, name in enumerate(names)]
-    size = lambda d: max(abs(d['down']) if np.isfinite(d['down']) else 1e9,   # noqa: E731
-                         abs(d['up']) if np.isfinite(d['up']) else 1e9)
-    result = [d for d in result if size(d) > 0.05]
-    return sorted(result, key=size, reverse=True)
-
-
-def cheapest():
-    """Index of the sample with the lowest target among valid samples."""
-    r = STATE['results']
-    t = np.where(r.valid, r.value(TARGET), np.inf)
-    return int(np.argmin(t)) if np.isfinite(t.min()) else -1
-
-
-def drivers():
-    """Global sensitivity: share of the spread in log(target) explained by
-    each sampled input (log-linear least squares over valid samples)."""
-    r = STATE['results']
-    y = r.value(TARGET)
-    ok = r.valid & (y > 0)
-    sampled = [k for k, v in r.params.flat.items() if np.ndim(v) and np.ptp(v) > 0]
-    if ok.sum() < len(sampled) + 10:
-        return {'r2': None, 'drivers': []}
-    X = np.column_stack([np.log(np.asarray(r.params.flat[k])[ok]) for k in sampled])
-    ly = np.log(y[ok])
-    A = np.column_stack([np.ones(len(ly)), X])
-    coef = np.linalg.lstsq(A, ly, rcond=None)[0]
-    fit = A @ coef
-    r2 = 1 - np.var(ly - fit) / np.var(ly)
-    share = coef[1:] ** 2 * X.var(0) / ly.var()
-    lo, hi = X.min(0), X.max(0)
-    out = [{'name': k, 'share': float(s), 'elasticity': float(b),
-            'range_factor': float(np.exp(b * (h - l)))}
-           for k, s, b, l, h in zip(sampled, share, coef[1:], lo, hi)]
-    return {'r2': float(r2), 'drivers': sorted(out, key=lambda d: -d['share'])}
-
-
-def views(text=None):
-    """Preset views from config/views.yaml."""
-    import yaml
-    if text is None:
-        from .config import DEFAULT_CONFIG
-        text = (DEFAULT_CONFIG.parent / 'views.yaml').read_text(encoding='utf-8')
-    return yaml.safe_load(text)
-
-
-def export_csv(axes):
-    """CSV of the plotted points: sample index, plotted values, then every input."""
-    r = STATE['results']
-    pts = points(axes)
-    idx = np.asarray(pts['index'], dtype=int)
-    columns = [('sample', idx)]
-    for axis, data in pts['axes'].items():
-        heading = f"{data['label']} ({data['unit']})" if data['unit'] else data['label']
-        columns.append((heading, np.asarray(data['values'])))
-    for name, value in r.params.flat.items():
-        columns.append((name, np.broadcast_to(value, (r.n,))[idx]))
-    lines = [','.join(f'"{h}"' for h, _ in columns)]
-    for row in zip(*(c for _, c in columns)):
-        lines.append(','.join(repr(float(x)) if i else str(int(x)) for i, x in enumerate(row)))
-    return '\n'.join(lines)
+Explorer = Explorer_()

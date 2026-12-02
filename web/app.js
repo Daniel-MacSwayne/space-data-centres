@@ -72,7 +72,9 @@
   let PRESETS = [];      // from config/views.yaml
 
   const label = (name) => (VARS[name] || CAT.series[name] || { label: name }).label;
-  const groupLabel = (path) => CAT.groups[path] || path.split('.').pop();
+  const groupLabel = (path) => CAT.groups[path] || path.split('.').pop().replace(/_/g, ' ');
+  // Where a variable sits in the website's folders (cost inputs live under Economics)
+  const folderOf = (name) => ((VARS[name] || {}).folder || name).split('.');
 
   // ==================================================================
   // Info popover (ⓘ buttons)
@@ -272,9 +274,8 @@
     const nodes = new Map();
     for (const p of params) {
       // Advanced parameters sit in an 'Advanced' folder inside their group
-      const parts = p.advanced
-        ? [...p.name.split('.').slice(0, -1), '_advanced', p.name.split('.').pop()]
-        : p.name.split('.');
+      const folder = folderOf(p.name);
+      const parts = p.advanced ? [...folder.slice(0, -1), '_advanced', folder[folder.length - 1]] : folder;
       let parent = root;
       for (let i = 1; i < parts.length; i++) {
         const path = parts.slice(0, i).join('.');
@@ -306,7 +307,7 @@
   function variableTree() {
     const tree = { children: new Map(), vars: [] };
     for (const name of Object.keys(VARS)) {
-      const parts = name.split('.');
+      const parts = folderOf(name);
       let node = tree;
       for (let i = 1; i < parts.length; i++) {
         const path = parts.slice(0, i).join('.');
@@ -461,7 +462,7 @@
     type: 'scatter',
     axes: { x: { name: '', per: 'none', log: false }, y: { name: '', per: 'none', log: false },
             z: { name: '', per: 'none', log: false }, c: { name: '', per: 'none', log: false } },
-    fan: { series: 'space.cash', compare: '', per: 'GW', yearly: false },
+    fan: { series: 'Fleet.Finance.Cash', compare: '', per: 'GW', yearly: false },
     hist: { name: '', per: 'none', log: false },
   };
   const controls = [];     // things to refresh when a view is applied
@@ -502,7 +503,7 @@
       // Every monthly series, grouped: Fleet, Market, Finance space / ground
       const groups = {};
       for (const [name, meta] of Object.entries(CAT.series)) {
-        const g = name.split('.')[0];
+        const g = meta.group;
         (groups[g] = groups[g] || []).push([name, meta]);
       }
       for (const [g, items] of Object.entries(groups)) {
@@ -606,7 +607,7 @@
     setStatus(`Simulating ${n.toLocaleString()} spacecraft month by month…`);
     const t0 = performance.now();
     try {
-      lastRun = await py('simulate_run', overrides(), n, seed);
+      lastRun = await py('Simulate_', overrides(), n, seed);
       sampleCache.clear(); sensCache.clear(); current = null;
       const note = document.getElementById('analysis-sample');
       if (note) note.textContent = 'Click a point on a scatter plot to pick a sample, or start from the best case.';
@@ -672,7 +673,7 @@
     const used = AXES.filter((a) => state.axes[a].name);
     if (!state.axes.x.name || !state.axes.y.name) { setStatus('Choose X and Y variables.'); return; }
     const spec = Object.fromEntries(used.map((a) => [a, state.axes[a]]));
-    const data = await py('points', spec);
+    const data = await py('Points_', spec);
     if (token !== runToken) return;
     shownIndex = data.index;
     const ax = data.axes;
@@ -721,12 +722,12 @@
   async function addGroundReference(layout, token) {
     const y = state.axes.y;
     let yRef = null, text = '';
-    if (/^finance\.comparison\.(cost|breakeven)_ratio$/.test(y.name) && y.per === 'none') {
+    if (/^Comparison\.(Cost|Breakeven)_Ratio$/.test(y.name) && y.per === 'none') {
       yRef = 1; text = 'parity with ground';
-    } else if (y.name.startsWith('finance.space.')) {
-      const ground = y.name.replace('finance.space.', 'finance.ground.');
+    } else if (y.name.startsWith('Fleet.Finance.')) {
+      const ground = y.name.replace('Fleet.Finance.', 'Ground_Data_Centre.Finance.');
       if (VARS[ground]) {
-        const h = await py('histogram', ground, y.per);
+        const h = await py('Histogram_', ground, y.per);
         if (token !== runToken || !h.values.length) return;
         const v = h.values.slice().sort((a, b) => a - b);
         yRef = v[Math.floor(v.length / 2)];
@@ -758,8 +759,8 @@
 
   async function drawFan(token) {
     const f = state.fan;
-    const main = await py('fan', f.series, f.per, f.yearly);
-    const cmp = f.compare ? await py('fan', f.compare, f.per, f.yearly) : null;
+    const main = await py('Fan_', f.series, f.per, f.yearly);
+    const cmp = f.compare ? await py('Fan_', f.compare, f.per, f.yearly) : null;
     if (token !== runToken) return;
     const traces = [];
     const band = (d, colour, name) => {
@@ -774,7 +775,7 @@
                     line: { color: colour, width: 2.5 },
                     hovertemplate: `${name}<br>year %{x:.2f}: %{y:.3s}<extra></extra>` });
     };
-    const short = (series, d) => ({ space: 'Space', ground: 'Ground' }[series.split('.')[0]] || d.label);
+    const short = (series, d) => ({ 'Fleet.Finance': 'Space', 'Ground_Data_Centre.Finance': 'Ground' }[CAT.series[series].group] || d.label);
     band(main, BLUE, short(f.series, main));
     if (cmp) band(cmp, ORANGE, short(f.compare, cmp));
     const layout = BASE_LAYOUT();
@@ -791,7 +792,7 @@
   async function drawHistogram(token) {
     const h = state.hist;
     if (!h.name) { setStatus('Choose a variable.'); return; }
-    const d = await py('histogram', h.name, h.per);
+    const d = await py('Histogram_', h.name, h.per);
     if (token !== runToken) return;
     let v = d.values;
     if (h.log) v = v.filter((x) => x > 0);
@@ -869,19 +870,19 @@
   let lastAnalysis = 'summary';
   const sampleCache = new Map();
   const getSample = (i) => {
-    if (!sampleCache.has(i)) sampleCache.set(i, py('sample', i));
+    if (!sampleCache.has(i)) sampleCache.set(i, py('Sample_', i));
     return sampleCache.get(i);
   };
   const sensCache = new Map();
   const getSens = (i) => {
-    if (!sensCache.has(i)) sensCache.set(i, py('sensitivity', i));
+    if (!sensCache.has(i)) sensCache.set(i, py('Sensitivity_', i));
     return sensCache.get(i);
   };
   const sampleNote = () => document.getElementById('analysis-sample');
 
   async function ensureSample() {
     if (current) return current.index;
-    const i = await py('cheapest');
+    const i = await py('Cheapest_');
     if (i < 0) throw new Error('No valid sample.');
     setCurrent(i, 'best case: lowest GPU-hour cost');
     return i;
@@ -900,10 +901,10 @@
   const ANALYSES = {
     summary: { title: 'Key numbers', scroll: true, run: async (index) => {
       const v = (await getSample(index)).values;
-    const keys = ['finance.space.breakeven_price', 'finance.ground.breakeven_price',
-                  'finance.comparison.breakeven_ratio', 'finance.space.price', TARGET(),
-                  'steady_state.cost_per_gpu_hour', 'capital.space.spacecraft',
-                  'steady_state.lifecycle_cost', 'finance.space.npv', 'finance.space.payback',
+    const keys = ['Fleet.Finance.Breakeven_Price', 'Ground_Data_Centre.Finance.Breakeven_Price',
+                  'Comparison.Breakeven_Ratio', 'Fleet.Finance.Price', TARGET(),
+                  'Steady_State.Cost_Per_GPU_Hour', 'Fleet.Capital.Spacecraft_Cost',
+                  'Steady_State.Lifecycle_Cost', 'Fleet.Finance.NPV', 'Fleet.Finance.Payback',
                   ...AXES.map((a) => state.axes[a].name).filter(Boolean)];
     const dl = document.createElement('dl');
     dl.className = 'plotted';
@@ -916,17 +917,15 @@
     breakdown: { title: 'GPU-hour cost breakdown', run: async (index) => {
       const v = (await getSample(index)).values;
       if (noCost(v)) return;
-      const parts = ['compute', 'solar', 'thermal', 'structure', 'bus', 'launch', 'launch_insurance',
-                     'in_orbit_insurance', 'ground_control']
-        .map((k) => ({ k, v: v[`breakdown.space.${k}`] })).sort((a, b) => a.v - b.v);
-      const names = { compute: 'Racks', solar: 'Solar panels', thermal: 'Radiators',
-                      launch_insurance: 'Launch insurance', in_orbit_insurance: 'In-orbit insurance',
-                      ground_control: 'Ground control' };
-      detailsBody.insertAdjacentHTML('beforeend', `<p class="hint">Space ${fmt(v[TARGET()])} $/GPU-h · ground ${fmt(v['finance.ground.cost_per_gpu_hour'])} $/GPU-h</p>`);
+      const parts = ['Racks', 'Solar_Panels', 'Radiators', 'Structure', 'Bus', 'Launch', 'Launch_Insurance',
+                     'In_Orbit_Insurance', 'Ground_Control']
+        .map((k) => ({ k, v: v[`Fleet.Breakdown.${k}`] })).sort((a, b) => a.v - b.v);
+      const names = { In_Orbit_Insurance: 'In-orbit insurance' };
+      detailsBody.insertAdjacentHTML('beforeend', `<p class="hint">Space ${fmt(v[TARGET()])} $/GPU-h · ground ${fmt(v['Ground_Data_Centre.Finance.Cost_Per_GPU_Hour'])} $/GPU-h</p>`);
       const c1 = miniChart(230);
       detailsBody.append(c1);
       Plotly.newPlot(c1, [{ type: 'bar', orientation: 'h', marker: { color: BLUE },
-        y: parts.map((p) => names[p.k] || p.k[0].toUpperCase() + p.k.slice(1)), x: parts.map((p) => p.v),
+        y: parts.map((p) => names[p.k] || p.k[0] + p.k.slice(1).replace(/_/g, ' ').toLowerCase()), x: parts.map((p) => p.v),
         text: parts.map((p) => `${fmt(p.v)} (${Math.round(100 * p.v / v[TARGET()])}%)`),
         textposition: 'outside', cliponaxis: false, hovertemplate: '%{y}: %{x:.3g} $/GPU-h<extra></extra>' }],
         Object.assign({}, MINI, { margin: { l: 110, r: 80, t: 4, b: 30 },
@@ -941,8 +940,8 @@
       const c2 = miniChart(200);
       detailsBody.append(c2);
       Plotly.newPlot(c2, [
-        { x: s.months, y: s.path['space.cash'], name: 'Space', line: { color: BLUE, width: 2 } },
-        { x: s.months, y: s.path['ground.cash'], name: 'Ground', line: { color: ORANGE, width: 2 } },
+        { x: s.months, y: s.path['Fleet.Finance.Cash'], name: 'Space', line: { color: BLUE, width: 2 } },
+        { x: s.months, y: s.path['Ground_Data_Centre.Finance.Cash'], name: 'Ground', line: { color: ORANGE, width: 2 } },
       ], Object.assign({}, MINI, { showlegend: true, legend: { orientation: 'h', y: 1.15 },
         margin: { l: 70, r: 10, t: 20, b: 40 },
         xaxis: { title: { text: 'Time (years)' }, gridcolor: '#e3e7eb', showline: true, linecolor: '#5f6b76' },
@@ -984,7 +983,7 @@
     } },
     proportions: { title: 'Satellite proportions', run: async (index) => {
       const v = (await getSample(index)).values;
-      const vol = v['spacecraft.compute.volume'], solar = v['spacecraft.solar.area'], rad = v['spacecraft.thermal.area'];
+      const vol = v['Spacecraft.Compute_Racks.Volume'], solar = v['Spacecraft.Solar_Panels.Area'], rad = v['Spacecraft.Thermal_System.Radiators.Area'];
       if (![vol, solar, rad].every((x) => Number.isFinite(x) && x > 0)) {
         detailsBody.insertAdjacentHTML('beforeend', '<p class="hint">This sample has no valid design to draw.</p>');
         return;
@@ -998,8 +997,8 @@
     settings: { title: 'Sample settings', scroll: true, run: async (index) => {
       const v = (await getSample(index)).values;
       detailsBody.insertAdjacentHTML('beforeend', `<p class="hint">The inputs this sample drew, and where each sits in `
-        + `the range it was sampled from. Break-even price: <strong>${fmt(v['finance.space.breakeven_price'])} $/GPU-h</strong> `
-        + `in space, ${fmt(v['finance.ground.breakeven_price'])} $/GPU-h on the ground.</p>`);
+        + `the range it was sampled from. Break-even price: <strong>${fmt(v['Fleet.Finance.Breakeven_Price'])} $/GPU-h</strong> `
+        + `in space, ${fmt(v['Ground_Data_Centre.Finance.Breakeven_Price'])} $/GPU-h on the ground.</p>`);
       const sampled = params.filter((p) => p.mode !== 'fixed'), fixed = params.filter((p) => p.mode === 'fixed');
       const pos = (p, x) => {
         if (p.mode === 'normal') return Math.min(1, Math.max(0, 0.5 + (x - p.mean) / (4 * p.sd)));
@@ -1017,7 +1016,7 @@
       const head = (title, list) => {
         const groups = new Map();
         for (const p of list) {
-          const g = groupLabel(p.name.split('.').slice(0, -1).join('.'));
+          const g = groupLabel(folderOf(p.name).slice(0, -1).join('.'));
           if (!groups.has(g)) groups.set(g, []);
           groups.get(g).push(p);
         }
@@ -1036,7 +1035,7 @@
       const v = (await getSample(index)).values;
     const nodes = new Map();
     for (const name of Object.keys(VARS)) {
-      const parts = name.split('.');
+      const parts = folderOf(name);
       let parent = detailsBody;
       for (let i = 1; i < parts.length; i++) {
         const path = parts.slice(0, i).join('.');
@@ -1124,7 +1123,7 @@
     openDetails('What drives the GPU-hour cost');
     detailsSub.textContent = 'All valid samples';
     detailsBody.classList.remove('scroll');
-    const d = await py('drivers');
+    const d = await py('Drivers_');
     detailsBody.innerHTML = '';
     if (!d.r2) { detailsBody.innerHTML = '<p class="hint">Not enough valid samples.</p>'; return; }
     if (PHONE) openSettings(false);
@@ -1170,7 +1169,7 @@
   const showError = (err) => setStatus(err.message, true);
 
   document.getElementById('analyse-cheapest').addEventListener('click', async () => {
-    const i = await py('cheapest');
+    const i = await py('Cheapest_');
     if (i < 0) { setStatus('No valid sample.', true); return; }
     if (state.type === 'scatter' && lastScatter) drawScatterWith(shownIndex.indexOf(i));
     showSample(i, 'best case: lowest GPU-hour cost').catch(showError);
@@ -1183,7 +1182,7 @@
   // Views: presets, saved views, files, export
   // ==================================================================
 
-  const STORAGE_KEY = 'space-dc-explorer.v2.views';
+  const STORAGE_KEY = 'space-dc-explorer.v3.views';
   const savedViews = () => JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
 
   // Preset from views.yaml -> plot state
@@ -1319,13 +1318,13 @@
     } else if (state.type === 'histogram') {
       spec = { x: state.hist };
     } else {
-      const f = await py('fan', state.fan.series, state.fan.per, state.fan.yearly);
+      const f = await py('Fan_', state.fan.series, state.fan.per, state.fan.yearly);
       const rows = ['time_years,p10,p25,p50,p75,p90',
         ...f.time.map((t, i) => [t, ...f.bands.map((b) => b[i])].join(','))];
       download('fan.csv', rows.join('\n'), 'text/csv');
       return;
     }
-    download('points.csv', await py('export_csv', spec), 'text/csv');
+    download('points.csv', await py('Export_CSV_', spec), 'text/csv');
   });
 
   // ==================================================================

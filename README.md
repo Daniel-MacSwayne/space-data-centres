@@ -4,7 +4,7 @@ How much does a GPU-hour cost when the data centre is a spacecraft in orbit, and
 
 **Live explorer: https://daniel-macswayne.github.io/space-data-centres/**
 
-A month-by-month Monte Carlo simulation of solar-powered AI compute in a dawn-dusk sun-synchronous orbit. Each sample is one spacecraft: its parameters are drawn from ranges, it is designed at month 0 (solar arrays sized → racks fill the power budget → radiators sized to the heat → structure), launched on Starship, then stepped through its life one month at a time: solar degradation, GPU failures, falling GPU-hour prices, revenue, running costs and discounting. A ground data centre with the same compute runs through the same months for comparison.
+A month-by-month Monte Carlo simulation of solar-powered AI compute in a dawn-dusk sun-synchronous orbit. Each sample is a fleet of identical spacecraft: its parameters are drawn from ranges, the spacecraft is designed (solar arrays sized → racks fill the power budget → radiators sized to the heat → structure), and the fleet is built up on Starship and maintained to its size, one month at a time: solar degradation, GPU failures, losses, retirements and replacements, scale efficiency, running costs and discounting. The GPU-hour price is set cost-plus from the break-even price. A ground data centre with the same compute runs through the same months for comparison.
 
 ## How it fits together
 
@@ -21,38 +21,54 @@ All logic is in Python. The website runs that same Python in the browser with [P
 
 ### The Python package
 
+The code is a tree of classes that mirrors the config file. Every input and
+result has a dotted name from where it sits, e.g. `Spacecraft.Solar_Panels.Area`
+(an input) and `Spacecraft.Solar_Panels.Mass` (a result); the website uses the
+same names. Classes, methods and functions end in `_`; attributes do not.
+
 ```
-spacedc/
-├── config.py          load the YAML, draw Monte Carlo samples
-├── spacecraft/        design at month 0
-│   ├── solar.py, thermal.py, compute.py, bus.py
-│   └── design.py      combines them into one spacecraft
-├── launch.py          spacecraft per launch, launch cost share
-├── capital.py         capital cost, space and ground
-├── operations.py      each month: degraded power, surviving GPUs, GPU-hours
-├── market.py          each month: GPU-hour price, discount factor
-├── ground.py          each month: the ground data centre
-├── finance.py         ledger of monthly cash flows → NPV, payback, break-even, breakdown
-├── history.py         monthly series for fan charts
-├── metrics.py         normalisers: per kg, per $, per GW, per launch, per GPU-hour …
-├── results.py         every result as a labelled variable
-├── simulation.py      the main loop
-└── web.py             the functions the website calls
+Simulation_                              simulation.py   the monthly loop
+├── Environment                                          (inputs only)
+├── Spacecraft_                          spacecraft.py   designed at launch
+│   ├── Solar_Panels_
+│   ├── Thermal_System_  → Radiators_, Cooling_Loop_
+│   ├── Compute_Racks_   → Rack_
+│   ├── Bus_, Structure_
+│   └── Reliability                                      (inputs only)
+├── Launch_Vehicle_, Deployment_         launch.py       per launch; launch rate
+├── Fleet_                               fleet.py        pools stepped each month
+│   ├── Lifecycle_                                       one satellite's life
+│   └── Capital, Costs, Finance, Breakdown               finance.py
+├── Scale_Efficiency_, Operations_, Market_   economics.py   learning, running costs, pricing
+├── Ground_Data_Centre_                  ground.py       the comparison
+├── Comparison_                          finance.py
+└── Steady_State_                        steady_state.py
 ```
 
-The main loop in `simulation.py` reads as:
+Supporting pieces: `component.py` (`Component_`, `Output_`, `Record_`: the
+building blocks), `config.py` (`Config_`, `Parameter_`, `Inputs_`: the YAML and
+the samples), `results.py` (`Results_`, normalisers), `web.py` (`Explorer_`:
+what the website calls).
+
+A result is declared on its class, with its label and unit:
 
 ```python
-craft  = design_spacecraft(p)
-launch = plan_launch(craft, p)
-...
-for month in range(n_months):
-    clock  = get_clock(month, p)
-    market = get_market(p, clock)
-    power  = get_power(craft, p, clock)
-    ops    = get_space_operations(craft, power, p, clock)
-    space.record_month(clock, ops.gpu_hours, market, get_space_costs(craft, p, clock), ...)
-    ...
+class Solar_Panels_(Part_):
+
+    @Output_('Solar panel mass', 'kg')
+    def Mass(self):
+        """Areal mass × area."""
+        return self.Mass_Per_M2 * self.Area
+```
+
+The main loop:
+
+```python
+for month in self.Months:
+    fleet = self.Fleet.Step_(month)                 # age, retire, launch; book costs
+    self.Ground_Data_Centre.Step_(month, fleet)     # the same compute on the ground
+space = self.Fleet.Settle_()                        # cost-plus pricing
+ground = self.Ground_Data_Centre.Settle_()
 ```
 
 ## Running it
@@ -66,11 +82,12 @@ python -m tests              # run the tests
 From Python:
 
 ```python
-from spacedc import run
-r = run(n=20000, overrides={'operations.lifetime': {'value': 7}})
-r.value('finance.space.cost_per_gpu_hour')
-r.normalised('capital.space.total', per='kg')       # capital cost per kg
-r.fan('space.cash', per='GW')                        # monthly percentiles
+from spacedc import Config_, Simulation_
+config = Config_.Load_().With_({'Spacecraft.Reliability.Mean_Satellite_Lifetime': {'value': 7}})
+r = Simulation_(config.Sample_(n=20000)).Run_()
+r.Value_('Fleet.Finance.Breakeven_Price')
+r.Normalised_('Fleet.Capital.Total', per='kg')      # capital per kg
+r.Fan_('Fleet.Finance.Cash', per='GW')              # monthly percentiles
 ```
 
 ## The website locally

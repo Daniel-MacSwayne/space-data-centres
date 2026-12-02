@@ -1,33 +1,69 @@
-"""Launch: how many spacecraft fit on one Starship, and the cost share."""
+"""Getting spacecraft to orbit.
+
+Launch_Vehicle_  how many spacecraft fit on one launch (by mass and by volume)
+Deployment_      how many launch each month: the launch rate ramps up linearly,
+                 and each month tops the constellation back up to its size
+"""
 import numpy as np
 
-from .core import out, result, safe_divide
-from .spacecraft.compute import rack_volume
+from .component import Component_, Output_
 
 
-@result
-class Launch:
-    racks_per_fairing: object = out('Racks per launch (volume limit)', '',
-                                    'Racks that fit in the payload bay by volume.', basis='intensive')
-    per_launch_by_mass: object = out('Spacecraft per launch (mass limit)', '',
-                                     '0 means too heavy for one launch.', basis='intensive')
-    per_launch_by_volume: object = out('Spacecraft per launch (volume limit)', '', '', basis='intensive')
-    spacecraft_per_launch: object = out('Spacecraft per launch', '',
-                                        'The tighter of the mass and volume limits.', basis='intensive')
-    cost: object = out('Initial launch price share', '$',
-                       'Launch price / spacecraft per launch, before learning and whole-launch '
-                       'rounding (inf if it does not fit). See capital cost for the actual cost.')
+class Launch_Vehicle_(Component_):
+
+    def __init__(self, Inputs, Spacecraft):
+        super().__init__(Inputs)
+        self.Spacecraft = Spacecraft
+
+    @Output_('Payload bay volume', 'm³', Basis='intensive')
+    def Bay_Volume(self):
+        """π × diameter² / 4 × length."""
+        return np.pi * self.Fairing_Diameter ** 2 / 4 * self.Fairing_Length
+
+    @Output_('Racks per launch (volume limit)', '', Basis='intensive')
+    def Racks_Per_Launch(self):
+        """Racks that fit in the payload bay by volume."""
+        return np.floor(self.Packing_Fraction * self.Bay_Volume / self.Spacecraft.Compute_Racks.Rack.Volume)
+
+    @Output_('Spacecraft per launch (mass limit)', '', Basis='intensive')
+    def Per_Launch_By_Mass(self):
+        """0 means too heavy for one launch."""
+        return np.floor(self.Payload / self.Spacecraft.Mass)
+
+    @Output_('Spacecraft per launch (volume limit)', '', Basis='intensive')
+    def Per_Launch_By_Volume(self):
+        """Racks per launch / racks per spacecraft."""
+        return np.floor(self.Racks_Per_Launch / self.Spacecraft.Compute_Racks.Count)
+
+    @Output_('Spacecraft per launch', '', Basis='intensive')
+    def Spacecraft_Per_Launch(self):
+        """The tighter of the mass and volume limits."""
+        return np.minimum(self.Per_Launch_By_Mass, self.Per_Launch_By_Volume)
+
+    @Output_('Initial launch price share', '$')
+    def Price_Share(self):
+        """Launch price / spacecraft per launch, before learning (inf if it does not
+        fit). See the fleet's capital for what launches actually cost."""
+        return self.Price / self.Spacecraft_Per_Launch
 
 
-def plan_launch(craft, p):
-    """p: full parameter tree."""
-    pl = p.launch
-    bay_volume = np.pi * pl.fairing_diameter ** 2 / 4 * pl.fairing_length
-    racks_per_fairing = np.floor(pl.packing_fraction * bay_volume
-                                 / rack_volume(p.spacecraft.compute))
-    by_mass = np.floor(pl.payload / craft.totals.mass)
-    by_volume = np.floor(safe_divide(racks_per_fairing, craft.compute.racks))
-    per_launch = np.minimum(by_mass, by_volume)
-    return Launch(racks_per_fairing=racks_per_fairing, per_launch_by_mass=by_mass,
-                  per_launch_by_volume=by_volume, spacecraft_per_launch=per_launch,
-                  cost=safe_divide(p.economics.unit_costs.launch_price, per_launch))
+class Deployment_(Component_):
+    """The launch rate rises linearly from Launches_Start to Launches_Max over
+    Ramp_Time. Each month, spacecraft launch to bring the fleet back up to its
+    size (building it up at first, then replacing retired or lost ones), as
+    far as the launch rate allows. The fleet is maintained right up to the end
+    of the simulation."""
+
+    def __init__(self, Inputs, Launch_Vehicle):
+        super().__init__(Inputs)
+        self.Launch_Vehicle = Launch_Vehicle
+
+    def Capacity_(self, month):
+        """Spacecraft that can be launched this month."""
+        ramp = np.maximum(self.Ramp_Time * 12, 1e-9)
+        launches = self.Launches_Start + (self.Launches_Max - self.Launches_Start) * np.minimum(month / ramp, 1)
+        return np.nan_to_num(launches * self.Launch_Vehicle.Spacecraft_Per_Launch)
+
+    def Launches_(self, month, in_service, target):
+        """Spacecraft to launch: up to the target fleet size, within capacity."""
+        return np.minimum(np.maximum(target - in_service, 0), self.Capacity_(month))

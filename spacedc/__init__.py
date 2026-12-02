@@ -1,8 +1,9 @@
 """Monte Carlo model of AI data centres in orbit versus on the ground.
 
-    from spacedc import run
-    results = run()                       # defaults from config/parameters.yaml
-    results.summary['finance.space.cost_per_gpu_hour']
+    from spacedc import Config_, Simulation_
+    inputs = Config_.Load_().Sample_(n=1000, seed=1)     # defaults: config/parameters.yaml
+    results = Simulation_(inputs).Run_()
+    results.Value_('Fleet.Finance.Breakeven_Price')
 """
-from .simulation import run, simulate_path        # noqa: F401
-from .config import load_config, parameter_specs  # noqa: F401
+from .config import Config_                 # noqa: F401
+from .simulation import Simulation_         # noqa: F401

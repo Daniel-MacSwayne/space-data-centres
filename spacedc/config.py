@@ -1,12 +1,13 @@
-"""Load parameters from config/parameters.yaml and draw Monte Carlo samples.
+"""The config file, its parameters, and the Monte Carlo samples drawn from it.
 
-A parameter is a YAML mapping with either `value` (fixed) or `range` (sampled).
-Sampled parameters have a distribution:
+config/parameters.yaml mirrors the model's class tree: Spacecraft:
+Solar_Panels: Area: is the input Spacecraft.Solar_Panels.Area. Capitalised
+keys are model names; lowercase keys are metadata.
+
+A parameter has `value` (fixed) or `range` (sampled):
   uniform (default)  range: [min, max], scale: lin (uniform) or log (log-uniform)
-  normal             range: [mean, standard deviation]
+  normal             distribution: normal, range: [mean, standard deviation]
 Optional: `bounds: [min, max]` clips samples; `integer: true` rounds them.
-Every other mapping is a group. Sampled parameters
-become nested attribute groups, e.g. params.spacecraft.solar.area.
 """
 import copy
 import zlib
@@ -15,161 +16,177 @@ from pathlib import Path
 import numpy as np
 import yaml
 
-DEFAULT_CONFIG = Path(__file__).resolve().parent.parent / 'config' / 'parameters.yaml'
+CONFIG_FOLDER = Path(__file__).resolve().parent.parent / 'config'
+SPEC_KEYS = ('value', 'range', 'scale', 'distribution', 'bounds')
 
 
-class Group:
-    """Attribute access to a group of parameters (or sub-groups)."""
+class Parameter_:
+    """One input: fixed, or drawn afresh for every Monte Carlo sample."""
 
-    def __init__(self, **items):
-        self.__dict__.update(items)
+    def __init__(self, Name, Spec):
+        self.Name, self.Spec = Name, Spec
+        for key in ('value',):
+            if key in Spec:
+                Spec[key] = float(Spec[key])
+        for key in ('range', 'bounds'):
+            if key in Spec:
+                Spec[key] = [float(x) for x in Spec[key]]
 
-    def __repr__(self):
-        return f'Group({", ".join(self.__dict__)})'
+    @staticmethod
+    def Is_(node):
+        return isinstance(node, dict) and ('value' in node or 'range' in node)
 
-    def select(self, index):
-        """The same tree for one sample (arrays become length 1)."""
-        out = Group()
-        for key, value in self.__dict__.items():
-            if isinstance(value, Group):
-                value = value.select(index)
-            elif key == 'flat':
-                value = {k: (v[index:index + 1] if isinstance(v, np.ndarray) else v)
-                         for k, v in value.items()}
-            elif isinstance(value, np.ndarray):
-                value = value[index:index + 1]
-            setattr(out, key, value)
-        out.n = 1
-        return out
+    @property
+    def Meta(self):
+        s = self.Spec
+        return {'label': s['label'], 'unit': s.get('unit', ''), 'description': s.get('description', ''),
+                'basis': s.get('basis', 'intensive'), 'input': True}
 
+    @property
+    def Bounds(self):
+        return self.Spec.get('bounds', [-np.inf, np.inf])
 
-def load_config(path=None):
-    """Read the YAML config as a nested dict, with numbers as floats.
+    def Check_(self):
+        s = self.Spec
+        if 'value' in s:
+            return
+        distribution = s.get('distribution', 'uniform')
+        if distribution not in ('uniform', 'normal'):
+            raise ValueError(f'{self.Name}: distribution must be uniform or normal')
+        if distribution == 'normal':
+            if s['range'][1] < 0:
+                raise ValueError(f'{self.Name}: standard deviation must be ≥ 0')
+            return
+        low, high = s['range']
+        scale = s.get('scale', 'lin')
+        if scale not in ('lin', 'log'):
+            raise ValueError(f'{self.Name}: scale must be lin or log')
+        if low > high:
+            raise ValueError(f'{self.Name}: min is above max')
+        if scale == 'log' and low <= 0:
+            raise ValueError(f'{self.Name}: log scale needs min > 0')
 
-    (PyYAML reads 1.0e6 as text because YAML 1.1 wants 1.0e+6; we accept both.)
-    """
-    with open(path or DEFAULT_CONFIG, encoding='utf-8') as f:
-        return to_numbers(yaml.safe_load(f))
-
-
-def to_numbers(node):
-    for name, spec in parameter_specs(node):
-        if 'value' in spec:
-            spec['value'] = float(spec['value'])
-        if 'range' in spec:
-            spec['range'] = [float(x) for x in spec['range']]
-        if 'bounds' in spec:
-            spec['bounds'] = [float(x) for x in spec['bounds']]
-    return node
-
-
-def is_parameter(node):
-    return isinstance(node, dict) and ('value' in node or 'range' in node)
-
-
-def parameter_specs(config, prefix=''):
-    """Yield (dotted name, spec) for every parameter, in file order."""
-    for key, node in config.items():
-        if is_parameter(node):
-            yield prefix + key, node
-        elif isinstance(node, dict):
-            yield from parameter_specs(node, f'{prefix}{key}.')
-
-
-def apply_overrides(config, overrides):
-    """Return a copy of the config with some parameters replaced.
-
-    overrides: {'spacecraft.solar.area': {'range': [500, 5000], 'scale': 'log'}}
-               or {'spacecraft.reliability.mean_satellite_lifetime': {'value': 5}}
-    """
-    config = copy.deepcopy(config)
-    for name, spec in (overrides or {}).items():
-        node = config
-        for key in name.split('.'):
-            node = node[key]
-        for key in ('value', 'range', 'scale', 'distribution', 'bounds'):
-            node.pop(key, None)
-        node.update(spec)
-    return to_numbers(config)
+    def Draw_(self, n, seed):
+        """n values. Each parameter has its own random stream (from the seed
+        and its name), so changing one parameter never changes another's."""
+        s = self.Spec
+        if 'value' in s:
+            return np.full(n, s['value'])
+        self.Check_()
+        a, b = s['range']
+        stream = np.random.default_rng([seed, zlib.crc32(self.Name.encode())])
+        if s.get('distribution', 'uniform') == 'normal':
+            x = a + b * stream.standard_normal(n)
+        elif s.get('scale', 'lin') == 'log':
+            x = np.exp(np.log(a) + stream.random(n) * (np.log(b) - np.log(a)))
+        else:
+            x = a + stream.random(n) * (b - a)
+        x = np.clip(x, *self.Bounds)
+        return np.round(x) if s.get('integer') else x
 
 
-def validate(spec, name):
-    if 'value' in spec:
-        return
-    distribution = spec.get('distribution', 'uniform')
-    if distribution not in ('uniform', 'normal'):
-        raise ValueError(f'{name}: distribution must be uniform or normal')
-    if distribution == 'normal':
-        if spec['range'][1] < 0:
-            raise ValueError(f'{name}: standard deviation must be ≥ 0')
-        return
-    lo, hi = spec['range']
-    scale = spec.get('scale', 'lin')
-    if scale not in ('lin', 'log'):
-        raise ValueError(f'{name}: scale must be lin or log')
-    if lo > hi:
-        raise ValueError(f'{name}: min is above max')
-    if scale == 'log' and lo <= 0:
-        raise ValueError(f'{name}: log scale needs min > 0')
+class Config_:
+    """The parsed config file."""
+
+    def __init__(self, Tree):
+        self.Tree = Tree
+        self.Parameters = {name: Parameter_(name, spec) for name, spec in self.Specs_(Tree)}
+
+    @classmethod
+    def Load_(cls, path=None):
+        return cls.From_Text_(Path(path or CONFIG_FOLDER / 'parameters.yaml').read_text(encoding='utf-8'))
+
+    @classmethod
+    def From_Text_(cls, text):
+        return cls(yaml.safe_load(text))
+
+    @classmethod
+    def Specs_(cls, node, prefix=''):
+        """(dotted name, spec) for every parameter, in file order."""
+        for key, child in node.items():
+            if Parameter_.Is_(child):
+                yield prefix + key, child
+            elif isinstance(child, dict) and key[:1].isupper():
+                yield from cls.Specs_(child, f'{prefix}{key}.')
+
+    def Node_(self, path):
+        """The config section at a dotted path ({} if there is none)."""
+        node = self.Tree
+        for key in path.split('.') if path else []:
+            node = node.get(key, {}) if isinstance(node, dict) else {}
+        return node
+
+    def With_(self, overrides):
+        """A copy with some parameters replaced, e.g.
+        {'Spacecraft.Solar_Panels.Area': {'range': [500, 5000], 'scale': 'log'}}."""
+        changed = Config_(copy.deepcopy(self.Tree))
+        for name, spec in (overrides or {}).items():
+            node = changed.Node_(name)
+            for key in SPEC_KEYS:
+                node.pop(key, None)
+            node.update(spec)
+        return Config_(changed.Tree)        # re-read the changed parameters
+
+    @property
+    def Duration_Months(self):
+        return int(round(self.Tree['Simulation']['Duration']['value'] * 12))
+
+    @property
+    def Samples(self):
+        return int(self.Tree['Simulation']['Samples']['value'])
+
+    @property
+    def Seed(self):
+        return int(self.Tree['Simulation']['Seed']['value'])
+
+    @property
+    def Model_Parameters(self):
+        """Every parameter the model samples (the Simulation settings are not)."""
+        return {k: p for k, p in self.Parameters.items() if not k.startswith('Simulation.')}
+
+    def Sample_(self, n=None, seed=None):
+        """Draw every parameter: the Inputs_ tree for n samples."""
+        n = int(n or self.Samples)
+        seed = int(self.Seed if seed is None else seed)
+        values = {name: p.Draw_(n, seed) for name, p in self.Model_Parameters.items()}
+        return Inputs_.From_Values_(self, values, n, seed)
 
 
-def uniforms(name, seed, n):
-    """n uniform numbers for one parameter, from its own random stream.
+class Inputs_:
+    """Sampled input values for one section of the config (and its
+    sub-sections as attributes), e.g. Inputs.Spacecraft.Solar_Panels."""
 
-    Each parameter's stream depends only on the seed and its name, so fixing,
-    changing or adding another parameter never changes this one's samples.
-    """
-    return stream(name, seed).random(n)
+    def __init__(self, Config, Path=''):
+        self.Config, self.Path = Config, Path
+        self.Label = Config.Node_(Path).get('label', '')
+        self.Values, self.Parameters = {}, {}
 
+    @classmethod
+    def From_Values_(cls, config, values, n, seed=0):
+        """The tree from {dotted name: array of n values}."""
+        root = cls(config)
+        root.N, root.Seed, root.Flat = n, seed, dict(values)
+        for name, value in values.items():
+            node, path = root, ''
+            *groups, leaf = name.split('.')
+            for key in groups:
+                path = f'{path}.{key}' if path else key
+                if not hasattr(node, key):
+                    setattr(node, key, cls(config, path))
+                node = getattr(node, key)
+            node.Values[leaf] = np.broadcast_to(np.asarray(value, float), (n,)).copy()
+            node.Parameters[leaf] = config.Parameters[name]
+        return root
 
-def stream(name, seed):
-    """The random number generator for one parameter."""
-    return np.random.default_rng([seed, zlib.crc32(name.encode())])
+    def Select_(self, index):
+        """The same inputs for one sample."""
+        return Inputs_.From_Values_(self.Config, {k: v[index:index + 1] for k, v in self.Flat.items()},
+                                    1, self.Seed)
 
-
-def draw(spec, name, seed, n):
-    """Fixed value, or n samples: uniform in x (lin), uniform in log x (log),
-    or normal with the given mean and standard deviation."""
-    if 'value' in spec:
-        return float(spec['value'])
-    a, b = (float(x) for x in spec['range'])
-    if spec.get('distribution', 'uniform') == 'normal':
-        x = a + b * stream(name, seed).standard_normal(n)
-    elif spec.get('scale', 'lin') == 'log':
-        x = np.exp(np.log(a) + uniforms(name, seed, n) * (np.log(b) - np.log(a)))
-    else:
-        x = a + uniforms(name, seed, n) * (b - a)
-    if 'bounds' in spec:
-        x = np.clip(x, *spec['bounds'])
-    return np.round(x) if spec.get('integer') else x
-
-
-def sample_parameters(config=None, n=None, seed=None, overrides=None):
-    """Sample every parameter. Returns a nested Group with attribute `n`."""
-    config = apply_overrides(config or load_config(), overrides)
-    sim = config.get('simulation', {})
-    n = int(n or sim.get('samples', {}).get('value', 10000))
-    seed = int(seed if seed is not None else sim.get('seed', {}).get('value', 0))
-
-    flat = {}
-    for name, spec in parameter_specs(config):
-        if name.startswith('simulation.'):
-            continue
-        validate(spec, name)
-        flat[name] = draw(spec, name, seed, n)
-    return build_tree(flat, n, seed)
-
-
-def build_tree(flat, n, seed=0):
-    """Nested Group from {'spacecraft.solar.area': values, ...}."""
-    root = Group()
-    for name, value in flat.items():
-        group = root
-        *path, leaf = name.split('.')
-        for key in path:
-            if not hasattr(group, key):
-                setattr(group, key, Group())
-            group = getattr(group, key)
-        setattr(group, leaf, value)
-    root.n, root.seed, root.flat = n, seed, dict(flat)
-    return root
+    def __getattr__(self, name):
+        # A section with no sampled parameters (e.g. only output components)
+        if name[:1].isupper():
+            empty = Inputs_(self.Config, f'{self.Path}.{name}' if self.Path else name)
+            setattr(self, name, empty)
+            return empty
+        raise AttributeError(name)

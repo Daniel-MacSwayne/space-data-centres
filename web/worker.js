@@ -6,28 +6,18 @@ importScripts('https://cdn.jsdelivr.net/pyodide/v0.27.2/full/pyodide.js');
 // Every file of the Python package (checked by tests/test_web.py)
 const FILES = [
   'spacedc/__init__.py',
-  'spacedc/capital.py',
+  'spacedc/component.py',
   'spacedc/config.py',
-  'spacedc/core.py',
-  'spacedc/deployment.py',
+  'spacedc/economics.py',
   'spacedc/finance.py',
   'spacedc/fleet.py',
   'spacedc/ground.py',
-  'spacedc/history.py',
   'spacedc/launch.py',
-  'spacedc/market.py',
-  'spacedc/metrics.py',
-  'spacedc/operations.py',
   'spacedc/results.py',
   'spacedc/simulation.py',
-  'spacedc/steady.py',
+  'spacedc/spacecraft.py',
+  'spacedc/steady_state.py',
   'spacedc/web.py',
-  'spacedc/spacecraft/__init__.py',
-  'spacedc/spacecraft/bus.py',
-  'spacedc/spacecraft/compute.py',
-  'spacedc/spacecraft/design.py',
-  'spacedc/spacecraft/solar.py',
-  'spacedc/spacecraft/thermal.py',
 ];
 
 let api = null;
@@ -47,11 +37,11 @@ async function init() {
   await py.loadPackage(['numpy', 'pyyaml']);
   progress('Loading the model…');
   const files = await Promise.all(FILES.map(text));
-  py.FS.mkdirTree('/home/pyodide/spacedc/spacecraft');
+  py.FS.mkdirTree('/home/pyodide/spacedc');
   FILES.forEach((f, i) => py.FS.writeFile(`/home/pyodide/${f}`, files[i]));
-  api = py.pyimport('spacedc.web');
+  api = py.pyimport('spacedc.web').Explorer;
   const [config, views] = await Promise.all([text('config/parameters.yaml'), text('config/views.yaml')]);
-  return { catalogue: convert(api.catalogue(config)), views: convert(api.views(views)) };
+  return { catalogue: convert(api.Catalogue_(config)), views: convert(api.Views_(views)) };
 }
 
 // Python -> plain JavaScript objects and arrays
@@ -77,7 +67,7 @@ onmessage = async ({ data: { id, cmd, args } }) => {
 
 function callPython(cmd, args) {
   const fn = api[cmd];
-  if (!fn) throw new Error(`Unknown command ${cmd}`);
+  if (!fn || !cmd.endsWith('_')) throw new Error(`Unknown command ${cmd}`);
   // Plain JS objects and arrays become Python dicts and lists
   const pyArgs = (args || []).map((a) => (a !== null && typeof a === 'object'
     ? pyodide.toPy(a) : a));

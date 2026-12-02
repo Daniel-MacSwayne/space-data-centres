@@ -1,113 +1,91 @@
-"""Results of one simulation run, flattened to named, labelled variables."""
+"""The results of a run: every input and output by dotted name, and ways to
+look at them (normalised, as percentiles over time)."""
 import numpy as np
 
-from . import metrics
-from .config import parameter_specs
-from .core import flatten
 
-# Labels for result groups (input groups take their labels from the config)
-GROUP_LABELS = {
-    'spacecraft.totals': 'Totals',
-    'spacecraft.end_of_life': 'End of life',
-    'capital': 'Spacecraft and launch cost',
-    'costs': 'Fleet costs',
-    'costs.space': 'Space',
-    'costs.ground': 'Ground',
-    'steady_state': 'Steady state',
-    'capital.space': 'Space',
-    'capital.ground': 'Ground',
-    'finance': 'Lifetime finance',
-    'finance.space': 'Space',
-    'finance.ground': 'Ground',
-    'finance.comparison': 'Space vs ground',
-    'breakdown': 'GPU-hour cost breakdown',
-    'breakdown.space': 'Space',
-    'breakdown.ground': 'Ground',
-}
+class Normaliser_:
+    """Divides a fleet total by a fleet-total quantity, e.g. capital per kg =
+    fleet capital / fleet mass. 'none' gives the fleet total itself.
 
+    Only values with basis 'spacecraft' or 'fleet' are normalised; rates,
+    ratios, prices and rack properties are the same however they are counted."""
 
-class Results:
-    def __init__(self, params, config, spacecraft, launch, deployment, end_of_life, capital,
-                 finance, breakdown, history, costs=None, steady_state=None):
-        self.params, self.config = params, config
-        self.spacecraft, self.launch, self.capital = spacecraft, launch, capital
-        self.deployment = deployment
-        self.end_of_life = end_of_life
-        self.costs, self.steady_state = costs, steady_state
-        self.finance, self.breakdown, self.history = finance, breakdown, history
-        self._variables = None
+    def __init__(self, Key, Label, Unit, Divisor):
+        self.Key, self.Label, self.Unit, self.Divisor = Key, Label, Unit, Divisor
 
-    @property
-    def n(self):
-        return self.params.n
+    @staticmethod
+    def Applies_(meta):
+        return meta.get('basis', 'intensive') in ('spacecraft', 'fleet')
 
-    # ---- All variables, inputs and results, by dotted name ----
-
-    @property
-    def variables(self):
-        if self._variables is None:
-            self._variables = self._collect()
-        return self._variables
-
-    def _collect(self):
-        n = self.n
-        variables = {}
-        specs = dict(parameter_specs(self.config))
-        for name, value in self.params.flat.items():
-            spec = specs[name]
-            variables[name] = dict(value=np.broadcast_to(value, (n,)), input=True,
-                                   label=spec['label'], unit=spec.get('unit', ''),
-                                   description=spec.get('description', ''),
-                                   basis=spec.get('basis', 'intensive'))
-        for prefix, obj in [('spacecraft.', self.spacecraft), ('launch.', self.launch),
-                            ('deployment.', self.deployment),
-                            ('spacecraft.end_of_life.', self.end_of_life),
-                            ('capital.', self.capital), ('costs.', self.costs),
-                            ('finance.', self.finance), ('steady_state.', self.steady_state),
-                            ('breakdown.', self.breakdown)]:
-            for name, (value, meta) in flatten(obj, prefix).items():
-                if name in variables:
-                    raise ValueError(f'Result {name} clashes with an input')
-                if name.startswith('finance.ground.'):        # same fields as space
-                    meta = dict(meta, label=meta['label'] + ' (ground)')
-                variables[name] = dict(value=np.broadcast_to(value, (n,)), input=False, **meta)
-        return variables
-
-    def value(self, name):
-        return self.variables[name]['value']
-
-    @property
-    def valid(self):
-        """Samples with at least one rack, that fit on a launch, with a finite cost."""
-        return (np.isfinite(self.value('finance.space.cost_per_gpu_hour'))
-                & (self.value('spacecraft.compute.racks') > 0))
-
-    # ---- Normalised values and fan charts ----
-
-    def normalised(self, name, per='none'):
-        return metrics.normalise(self, name, per)
-
-    def fan(self, series, per='none', quantiles=(10, 25, 50, 75, 90),
-            yearly=False, valid_only=True):
-        """Percentiles across samples for each month (or year) from the first launch."""
-        values, label, unit = metrics.normalise_series(self, series, per)
-        values = np.broadcast_to(values, (len(self.history.months), self.n))
-        if valid_only:
-            values = values[:, self.valid]
-        if yearly:
-            starts = np.arange(0, len(values), 12)
-            values = values[np.minimum(starts + 11, len(values) - 1)]
+    def Apply_(self, results, values, meta):
+        """(values, label, unit) normalised."""
+        if not self.Applies_(meta):
+            return values, meta['label'], meta['unit']
+        total = values * results.Value_('Fleet.Built') if meta['basis'] == 'spacecraft' else values
+        if self.Key == 'none':                 # 'Fleet …' labels already say so
+            label = meta['label'] if meta['label'].startswith('Fleet') else f"{meta['label']}, Fleet Total"
+        else:
+            label = f"{meta['label']} {self.Label}"
+        unit = meta['unit']
+        if self.Unit:
+            unit = f'{unit}/{self.Unit}' if unit else f'/{self.Unit}'
         with np.errstate(all='ignore'):
-            bands = np.nanpercentile(np.where(np.isfinite(values), values, np.nan),
-                                     quantiles, axis=1)
+            return total / self.Divisor(results), label, unit
+
+
+def Fleet_Total_(name):
+    """Divisor: the fleet total of a per-spacecraft result."""
+    return lambda r: r.Value_(name) * r.Value_('Fleet.Built')
+
+
+NORMALISERS = {n.Key: n for n in [
+    Normaliser_('none', 'Fleet Total', '', lambda r: 1.0),
+    Normaliser_('spacecraft', 'per Spacecraft', '', lambda r: r.Value_('Fleet.Built')),
+    Normaliser_('kg', 'per kg of Spacecraft', 'kg', Fleet_Total_('Spacecraft.Mass')),
+    Normaliser_('capital', 'per $ of Capital', '$', Fleet_Total_('Fleet.Capital.Total')),
+    Normaliser_('GW', 'per GW of Compute', 'GW', lambda r: Fleet_Total_('Spacecraft.Compute_Racks.Power')(r) / 1e9),
+    Normaliser_('launch', 'per Launch', 'launch', lambda r: r.Value_('Fleet.Launches')),
+    Normaliser_('rack', 'per Rack', 'rack', Fleet_Total_('Spacecraft.Compute_Racks.Count')),
+    Normaliser_('GPU', 'per GPU', 'GPU', Fleet_Total_('Spacecraft.Compute_Racks.GPUs')),
+    Normaliser_('GPU_hour', 'per GPU-hour Sold', 'GPU-h', lambda r: r.Value_('Fleet.Finance.GPU_Hours')),
+    Normaliser_('solar_m2', 'per m² of Solar Panel', 'm²', Fleet_Total_('Spacecraft.Solar_Panels.Area')),
+]}
+
+
+class Results_:
+    TARGET = 'Fleet.Finance.Cost_Per_GPU_Hour'
+
+    def __init__(self, Simulation):
+        self.Simulation = Simulation
+        self.Config, self.Inputs, self.N = Simulation.Config, Simulation.Sampled, Simulation.N
+        self.History = Simulation.History
+        self.Variables = {}
+        for name, (value, meta) in Simulation.Variables_().items():
+            self.Variables[name] = dict(meta, input=meta.get('input', False),
+                                        value=np.broadcast_to(value, (self.N,)))
+
+    def Value_(self, name):
+        return self.Variables[name]['value']
+
+    @property
+    def Valid(self):
+        """Samples with at least one rack, that fit on a launch, with a finite cost."""
+        return np.isfinite(self.Value_(self.TARGET)) & (self.Value_('Spacecraft.Compute_Racks.Count') > 0)
+
+    def Normalised_(self, name, per='none'):
+        """(values, label, unit) for a variable, normalised."""
+        variable = self.Variables[name]
+        return NORMALISERS.get(per, NORMALISERS['none']).Apply_(self, variable['value'], variable)
+
+    def Fan_(self, series, per='none', quantiles=(10, 25, 50, 75, 90), yearly=False):
+        """Percentiles across valid samples for each month (or year) from the first launch."""
+        meta = self.History.Meta[series]
+        values, label, unit = NORMALISERS.get(per, NORMALISERS['none']).Apply_(self, self.History.Series[series], meta)
+        values = np.broadcast_to(values, (len(self.History.Months), self.N))[:, self.Valid]
+        if yearly:
+            ends = np.minimum(np.arange(0, len(values), 12) + 11, len(values) - 1)
+            values = values[ends]
+        with np.errstate(all='ignore'):
+            bands = np.nanpercentile(np.where(np.isfinite(values), values, np.nan), quantiles, axis=1)
         return dict(quantiles=list(quantiles), bands=bands, label=label, unit=unit,
-                    time=(np.arange(bands.shape[1]) + (1 if yearly else 0)))
-
-    # ---- Folder tree for the interface ----
-
-    def group_label(self, path):
-        node = self.config
-        for key in path.split('.'):
-            node = node.get(key, {}) if isinstance(node, dict) else {}
-        return node.get('label') if isinstance(node, dict) and node.get('label') \
-            else GROUP_LABELS.get(path, path.split('.')[-1].replace('_', ' ').capitalize())
+                    time=np.arange(bands.shape[1]) + (1 if yearly else 0))
