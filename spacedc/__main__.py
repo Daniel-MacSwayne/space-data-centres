@@ -14,7 +14,7 @@ print(f'Break-even GPU-hour price in space: median {np.median(price):.2f} $, bes
 print(f'Share of samples cheaper than the ground: {np.mean(ratio < 1):.1%}')
 
 plots = Plots_(r)
-plots.Scatter_('Spacecraft.Cost', 'Fleet.Finance.Breakeven_Price', per_x='GW',
+plots.Scatter_('Scale_Efficiency.Initial_Spacecraft_Cost', 'Fleet.Finance.Breakeven_Price', per_x='GW',
                colour='Spacecraft.Reliability.Target_Lifetime')
 plots.Fan_('Fleet.Finance.Cash', per='GW')
 plots.Histogram_('Comparison.Breakeven_Ratio', log=True)

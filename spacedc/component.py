@@ -5,6 +5,8 @@ Component_  A part of the model: Spacecraft_, Solar_Panels_, Fleet_ ...
             are declared with Output_, and its children are other components.
 Output_     A labelled result: a property computed from the inputs, or a
             field the component fills in as the simulation runs.
+Value_      A computed value that is not shown as a result (still readable
+            by its dotted name, e.g. Spacecraft.Cost).
 Record_     A labelled snapshot, e.g. what the fleet did in one month.
 
 Every input and output gets a dotted name from where it sits in the tree,
@@ -63,6 +65,14 @@ class Output_:
                 'description': self.Description, 'basis': self.Basis}
 
 
+class Value_(Output_):
+    """A cached computed value that is not listed as a result."""
+
+    def __init__(self, method):
+        super().__init__('')
+        self(method)
+
+
 class Component_:
     """A part of the model.
 
@@ -88,7 +98,7 @@ class Component_:
         found = {}
         for klass in reversed(cls.__mro__):
             for name, item in vars(klass).items():
-                if isinstance(item, Output_):
+                if isinstance(item, Output_) and not isinstance(item, Value_):
                     found[name] = item
         return list(found.values())
 

@@ -1,45 +1,50 @@
 """The ground data centre the space fleet is compared with.
 
 It is built on the same schedule as the fleet, with the same racks per
-spacecraft-equivalent, and sells into the same market. Failed GPUs are
+spacecraft-equivalent (on the same learning curve), and sells into the same
+market. Failed GPUs are
 replaced, so everything runs until the end of its life.
 """
-from .component import HOURS_PER_MONTH, Component_, Output_
+import numpy as np
+
+from .component import HOURS_PER_MONTH, Component_, Value_
 from .finance import Finance_, Ground_Breakdown_, Ground_Costs_
 
 
 class Ground_Capital_(Component_):
-    """What it costs to build the ground equivalent of one spacecraft."""
-    Label = 'Capital per spacecraft-equivalent'
+    """What it costs to build the ground equivalent of one spacecraft,
+    averaged over every one built. Used by the steady state."""
 
-    def __init__(self, Ground):
+    def __init__(self, Ground, Scale_Efficiency):
         super().__init__()
-        self.Ground = Ground
+        self.Ground, self.Scale_Efficiency = Ground, Scale_Efficiency
 
-    @Output_('Rack cost', '$')
+    @Value_
     def Racks(self):
-        """The same racks as one spacecraft, at list price (no learning)."""
-        return self.Ground.Racks.Cost
+        """The same racks as one spacecraft, after the same scale efficiency."""
+        factor = self.Scale_Efficiency.Manufacturing_Factor
+        return self.Ground.Racks.Cost * np.where(np.isfinite(factor), factor, 1)    # 1 if none built
 
-    @Output_('Facility cost', '$')
+    @Value_
     def Facility(self):
         """Facility cost per GW × compute power."""
         return self.Ground.Facility_Cost * self.Ground.Racks.Power / 1e9
 
-    @Output_('Capital per spacecraft-equivalent', '$')
+    @Value_
     def Total(self):
         """Racks + facility for the same compute as one spacecraft."""
         return self.Racks + self.Facility
 
 
 class Ground_Data_Centre_(Component_):
-    Children = ('Capital', 'Costs', 'Finance', 'Breakdown')
+    Children = ('Costs', 'Finance', 'Breakdown')
     Suffix = ' (ground)'
 
-    def __init__(self, Inputs, Spacecraft, Operations, Market, n_months):
+    def __init__(self, Inputs, Spacecraft, Scale_Efficiency, Operations, Market, n_months):
         super().__init__(Inputs)
         self.Racks, self.Operations, self.Market = Spacecraft.Compute_Racks, Operations, Market
-        self.Capital = Ground_Capital_(self)
+        self.Scale_Efficiency = Scale_Efficiency
+        self.Capital = Ground_Capital_(self, Scale_Efficiency)
         self.Finance = Finance_(Market, n_months)
 
     def Running_Costs_(self, count):
@@ -55,7 +60,8 @@ class Ground_Data_Centre_(Component_):
         """Build and run the ground equivalent of this month's fleet."""
         self.Finance.Record_(
             month,
-            capital={'Racks': fleet.Launched * self.Capital.Racks, 'Facility': fleet.Launched * self.Capital.Facility},
+            capital={'Racks': self.Racks.Cost * self.Scale_Efficiency.Month_Factor,
+                     'Facility': fleet.Launched * self.Capital.Facility},
             operations=self.Running_Costs_(fleet.Active),
             gpu_hours=self.GPU_Hours_(fleet.Active), priced_hours=fleet.Priced_Ground_Hours)
 

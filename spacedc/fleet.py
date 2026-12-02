@@ -145,7 +145,7 @@ class Fleet_(Component_):
       Craft         Σ N · q_craft^a            spacecraft not lost
       Solar         Σ N · (q_craft · q_degrade)^a
     """
-    Children = ('Lifecycle', 'Capital', 'Costs', 'Finance', 'Breakdown')
+    Children = ('Lifecycle', 'Costs', 'Finance', 'Breakdown')
 
     def __init__(self, Inputs, Spacecraft, Deployment, Scale_Efficiency, Operations, Market, n_months):
         super().__init__(Inputs)

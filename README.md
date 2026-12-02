@@ -86,7 +86,7 @@ from spacedc import Config_, Simulation_
 config = Config_.Load_().With_({'Spacecraft.Reliability.Mean_Satellite_Lifetime': {'value': 7}})
 r = Simulation_(config.Sample_(n=20000)).Run_()
 r.Value_('Fleet.Finance.Breakeven_Price')
-r.Normalised_('Fleet.Capital.Total', per='kg')      # capital per kg
+r.Normalised_('Fleet.Finance.Capital', per='kg')    # capital per kg
 r.Fan_('Fleet.Finance.Cash', per='GW')              # monthly percentiles
 ```
 

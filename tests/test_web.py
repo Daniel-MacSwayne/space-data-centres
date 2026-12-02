@@ -15,7 +15,7 @@ def test_web_api_round_trip():
     json.dumps(e.Catalogue_())
     status = e.Simulate_({'Spacecraft.Solar_Panels.Area': {'range': [2000, 20000], 'scale': 'log'}}, 2000, 1)
     assert status['valid'] > 0
-    points = e.Points_({'x': {'name': 'Spacecraft.Cost', 'per': 'GW', 'log': True},
+    points = e.Points_({'x': {'name': 'Economics.Manufacturing.Average_Spacecraft_Cost', 'per': 'GW', 'log': True},
                         'y': {'name': e.TARGET, 'log': True}})
     assert len(points['index']) == len(points['axes']['x']['values']) > 0
     json.dumps(e.Fan_('Fleet.Finance.Cash', 'GW', True))
@@ -40,9 +40,15 @@ def test_costs_shown_under_economics():
     assert folder['Spacecraft.Solar_Panels.Area'] == 'Spacecraft.Solar_Panels.Area'
     assert cat['groups']['Economics.Unit_Costs'] == 'Unit costs'
     # Money results sit together under Economics, space and ground side by side
-    assert folder['Fleet.Finance.Breakeven_Price'] == 'Economics.Finance.Space.Breakeven_Price'
-    assert folder['Ground_Data_Centre.Finance.Breakeven_Price'] == 'Economics.Finance.Ground.Breakeven_Price'
-    assert folder['Spacecraft.Mass'] == 'Spacecraft.Mass'
+    assert folder['Fleet.Finance.Breakeven_Price'] == 'Economics.Space.Breakeven_Price'
+    assert folder['Ground_Data_Centre.Finance.Breakeven_Price'] == 'Economics.Ground.Breakeven_Price'
+    assert folder['Ground_Data_Centre.Facility_Cost'] == 'Economics.Ground.Facility_Cost'
+    assert folder['Spacecraft.Compute_Racks.Rack.Mass'] == 'Spacecraft.Compute_Racks.Mass'
+    assert folder['Spacecraft.Mass'] == 'Spacecraft.Totals.Mass'
+    # A shortcut entry picks its own normalisation
+    per = {v['name']: v['per'] for v in cat['variables']}
+    assert per['Economics.Manufacturing.Average_Spacecraft_Cost'] == 'spacecraft'
+    assert per['Fleet.Finance.Revenue'] == 'none'
     for path in {f.rsplit('.', 1)[0] for f in folder.values() if f.startswith('Economics.')}:
         assert path in cat['groups'], path
     # Inputs come in website order: engineering first, then Economics
@@ -58,6 +64,15 @@ def test_sensitivity_respects_bounds():
     sensitivity = {d['name']: d for d in e.Sensitivity_(e.Cheapest_())}
     # 0.95 × 1.1 would exceed 1: clipped to 1 (no learning)
     assert np.isfinite(sensitivity['Scale_Efficiency.Manufacturing_Learning_Rate']['up'])
+
+
+def test_no_folder_holds_variables_and_folders():
+    """Every website folder holds either variables or sub-folders, never both."""
+    paths = [v['folder'] for v in Explorer_().Catalogue_()['variables']]
+    holds_variables = {p.rsplit('.', 1)[0] for p in paths}
+    holds_folders = {p.rsplit('.', 1)[0] for p in holds_variables if '.' in p}
+    assert holds_variables & holds_folders == set()
+    assert all('.' in p for p in paths)
 
 
 def test_preset_views_use_real_names():

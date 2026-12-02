@@ -12,7 +12,7 @@
   views:
     - name: Break-even price vs spacecraft cost per GW
       type: scatter
-      x: Spacecraft.Cost
+      x: Scale_Efficiency.Initial_Spacecraft_Cost
       per_x: GW
       y: Fleet.Finance.Breakeven_Price
       colour: Spacecraft.Reliability.Target_Lifetime
@@ -44,7 +44,7 @@
   views:
     - name: GPU-hour cost vs spacecraft cost per GW
       type: scatter
-      x: Spacecraft.Cost
+      x: Scale_Efficiency.Initial_Spacecraft_Cost
       per_x: GW
       y: Fleet.Finance.Cost_Per_GPU_Hour
       colour: Spacecraft.Reliability.Target_Lifetime
@@ -170,7 +170,7 @@
   views:
     - name: Fleet capital cost
       type: histogram
-      x: Fleet.Capital.Total
+      x: Fleet.Finance.Capital
       log: x
     - name: Cost per GPU-hour, space
       type: histogram
@@ -189,7 +189,7 @@
       x: Fleet.Finance.Payback
     - name: Capital cost per kg
       type: histogram
-      x: Fleet.Capital.Total
+      x: Fleet.Finance.Capital
       per_x: kg
       log: x
 
@@ -204,7 +204,7 @@
     - name: Radiators - mass vs heat rejected
       type: scatter
       x: Spacecraft.Thermal_System.Radiators.Mass
-      y: Spacecraft.Thermal_System.Radiators.Capacity
+      y: Spacecraft.Compute_Racks.Heat_Load
       colour: Spacecraft.Thermal_System.Radiators.Temperature
       log: xy
     - name: Compute power vs spacecraft mass

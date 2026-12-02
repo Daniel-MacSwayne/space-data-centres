@@ -9,7 +9,7 @@ from functools import cached_property
 
 import numpy as np
 
-from .component import Component_, Output_
+from .component import Component_, Output_, Value_
 
 
 class Steady_State_(Component_):
@@ -49,12 +49,12 @@ class Steady_State_(Component_):
         """Satellites built per year / spacecraft per launch."""
         return self.Replacements_Per_Year / self.Launch_Vehicle.Spacecraft_Per_Launch
 
-    @Output_('Lifetime GPU-hours per satellite', 'GPU-h')
+    @Value_
     def GPU_Hours(self):
         """GPU-hours one satellite sells over its whole life."""
         return self.Life[1]
 
-    @Output_('Total cost of ownership per satellite', '$')
+    @Value_
     def Lifecycle_Cost(self):
         """Spacecraft Cost + launch + launch insurance + in-orbit insurance and
         ground control over its whole life."""
@@ -69,7 +69,7 @@ class Steady_State_(Component_):
         """Total cost of ownership per satellite / its lifetime GPU-hours."""
         return self.Lifecycle_Cost / self.GPU_Hours
 
-    @Output_('Steady-state cost per year', '$/yr', Basis='intensive')
+    @Value_
     def Annual_Cost(self):
         """Satellites built per year × total cost of ownership per satellite."""
         return self.Replacements_Per_Year * self.Lifecycle_Cost

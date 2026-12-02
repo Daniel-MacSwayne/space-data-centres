@@ -69,7 +69,8 @@ class Simulation_(Component_):
             self.Fleet = Fleet_(Inputs.Fleet, self.Spacecraft, self.Deployment, self.Scale_Efficiency,
                                 self.Operations, self.Market, n_months)
             self.Ground_Data_Centre = Ground_Data_Centre_(Inputs.Ground_Data_Centre, self.Spacecraft,
-                                                          self.Operations, self.Market, n_months)
+                                                          self.Scale_Efficiency, self.Operations, self.Market,
+                                                          n_months)
             self.Comparison = Comparison_(self.Fleet.Finance, self.Ground_Data_Centre.Finance)
             self.Steady_State = Steady_State_(self.Fleet, self.Ground_Data_Centre, self.Launch_Vehicle,
                                               self.Operations)

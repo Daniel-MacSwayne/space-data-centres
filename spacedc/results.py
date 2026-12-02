@@ -18,14 +18,19 @@ class Normaliser_:
         return meta.get('basis', 'intensive') in ('spacecraft', 'fleet')
 
     def Apply_(self, results, values, meta):
-        """(values, label, unit) normalised."""
+        """(values, label, unit) normalised. A shortcut entry (e.g. Average
+        Spacecraft Cost = Total Fleet Cost per spacecraft) keeps its own label
+        at its own normalisation."""
         if not self.Applies_(meta):
             return values, meta['label'], meta['unit']
         total = values * results.Value_('Fleet.Built') if meta['basis'] == 'spacecraft' else values
-        if self.Key == 'none':                 # 'Fleet …' labels already say so
-            label = meta['label'] if meta['label'].startswith('Fleet') else f"{meta['label']}, Fleet Total"
+        base = meta.get('base_label', meta['label'])
+        if meta.get('per') == self.Key and 'of' in meta:
+            label = meta['label']
+        elif self.Key == 'none':               # 'Fleet …' and 'Total …' labels already say so
+            label = base if base.startswith(('Fleet', 'Total')) else f'{base}, Fleet Total'
         else:
-            label = f"{meta['label']} {self.Label}"
+            label = f'{base} {self.Label}'
         unit = meta['unit']
         if self.Unit:
             unit = f'{unit}/{self.Unit}' if unit else f'/{self.Unit}'
@@ -42,7 +47,7 @@ NORMALISERS = {n.Key: n for n in [
     Normaliser_('none', 'Fleet Total', '', lambda r: 1.0),
     Normaliser_('spacecraft', 'per Spacecraft', '', lambda r: r.Value_('Fleet.Built')),
     Normaliser_('kg', 'per kg of Spacecraft', 'kg', Fleet_Total_('Spacecraft.Mass')),
-    Normaliser_('capital', 'per $ of Capital', '$', Fleet_Total_('Fleet.Capital.Total')),
+    Normaliser_('capital', 'per $ of Capital', '$', lambda r: r.Value_('Fleet.Finance.Capital')),
     Normaliser_('GW', 'per GW of Compute', 'GW', lambda r: Fleet_Total_('Spacecraft.Compute_Racks.Power')(r) / 1e9),
     Normaliser_('launch', 'per Launch', 'launch', lambda r: r.Value_('Fleet.Launches')),
     Normaliser_('rack', 'per Rack', 'rack', Fleet_Total_('Spacecraft.Compute_Racks.Count')),
@@ -63,9 +68,21 @@ class Results_:
         for name, (value, meta) in Simulation.Variables_().items():
             self.Variables[name] = dict(meta, input=meta.get('input', False),
                                         value=np.broadcast_to(value, (self.N,)))
+        for name, shortcut in self.Config.Tree.get('website', {}).get('shortcuts', {}).items():
+            base = self.Variables[shortcut['of']]
+            self.Variables[name] = dict(base, label=shortcut['label'], base_label=base['label'],
+                                        description=shortcut.get('description', base['description']),
+                                        of=shortcut['of'], per=shortcut['per'])
 
     def Value_(self, name):
-        return self.Variables[name]['value']
+        """A variable by dotted name; values that are not listed as results
+        (e.g. Spacecraft.Cost) are read from the model itself."""
+        if name in self.Variables:
+            return self.Variables[name]['value']
+        node = self.Simulation
+        for key in name.split('.'):
+            node = getattr(node, key)
+        return np.broadcast_to(node, (self.N,))
 
     @property
     def Valid(self):

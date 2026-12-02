@@ -155,10 +155,15 @@ def test_fleet_totals_and_normalisation():
     r = Run_(300, 8)
     ok = r.Valid
     built = r.Value_('Fleet.Built')
-    total, _, _ = r.Normalised_('Fleet.Capital.Total', 'none')
-    per_craft, _, _ = r.Normalised_('Fleet.Capital.Total', 'spacecraft')
-    assert Close_(total[ok], (r.Value_('Fleet.Capital.Total') * built)[ok])[0]
-    assert Close_(per_craft[ok], r.Value_('Fleet.Capital.Total')[ok])[0]
+    # Per-spacecraft results × spacecraft built = fleet total
+    total, _, _ = r.Normalised_('Spacecraft.Mass', 'none')
+    assert Close_(total[ok], (r.Value_('Spacecraft.Mass') * built)[ok])[0]
+    # A shortcut is its total at its own normalisation, under its own name
+    average, label, _ = r.Normalised_('Economics.Manufacturing.Average_Spacecraft_Cost', 'spacecraft')
+    assert label == 'Average Spacecraft Cost'
+    assert Close_(average[ok], (r.Value_('Fleet.Costs.Manufacturing') / built)[ok])[0]
+    assert Close_(average[ok], r.Value_('Fleet.Capital.Spacecraft_Cost')[ok])[0]
+    total = (r.Value_('Fleet.Capital.Total') * built)
     # Intensive results are not changed by normalising
     c, _, _ = r.Normalised_('Fleet.Finance.Cost_Per_GPU_Hour', 'kg')
     assert Close_(c[ok], r.Value_('Fleet.Finance.Cost_Per_GPU_Hour')[ok])[0]
@@ -190,10 +195,10 @@ def test_no_dynamics_gives_closed_form():
                * craft_months)
     expected = (v('Fleet.Finance.Capital') + running) / gpu_hours
     assert Close_(expected[ok], v('Fleet.Finance.Cost_Per_GPU_Hour')[ok], 1e-5)[0]
-    # No discounting: NPV = revenue − running costs − capital, both conventions
+    # No discounting: NPV = profit = revenue − running costs − capital
     npv = v('Fleet.Finance.Revenue') - v('Fleet.Finance.Operations') - v('Fleet.Finance.Capital')
     assert Close_(npv[ok], v('Fleet.Finance.NPV')[ok], 1e-9)[0]
-    assert Close_(npv[ok], v('Fleet.Finance.NPV_Yearly')[ok], 1e-9)[0]
+    assert Close_(npv[ok], v('Fleet.Finance.Profit')[ok], 1e-9)[0]
 
 
 def test_breakdown_adds_up():

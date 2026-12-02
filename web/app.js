@@ -75,6 +75,8 @@
   const groupLabel = (path) => CAT.groups[path] || path.split('.').pop().replace(/_/g, ' ');
   // Where a variable sits in the website's folders (cost inputs live under Economics)
   const folderOf = (name) => ((VARS[name] || {}).folder || name).split('.');
+  // Normalisation chosen when a variable is picked (e.g. per spacecraft)
+  const perOf = (name) => ((VARS[name] || {}).per || 'none');
 
   // ==================================================================
   // Info popover (ⓘ buttons)
@@ -473,7 +475,7 @@
       box.innerHTML = `<label>${AXIS_NAMES[a]}</label>`;
       const row = document.createElement('span');
       row.className = 'select-row';
-      const menu = cascadeMenu(a === 'z' || a === 'c', () => ax().name, (v) => { ax().name = v; refreshControls(); refreshPlot(); });
+      const menu = cascadeMenu(a === 'z' || a === 'c', () => ax().name, (v) => { ax().name = v; ax().per = perOf(v); refreshControls(); refreshPlot(); });
       const info = infoButton(() => ax().name);
       row.append(menu, info);
       const opts = document.createElement('span');
@@ -539,7 +541,7 @@
     hbox.innerHTML = '<label>Variable</label>';
     const hrow = document.createElement('span');
     hrow.className = 'select-row';
-    const hmenu = cascadeMenu(false, () => state.hist.name, (v) => { state.hist.name = v; refreshControls(); refreshPlot(); });
+    const hmenu = cascadeMenu(false, () => state.hist.name, (v) => { state.hist.name = v; state.hist.per = perOf(v); refreshControls(); refreshPlot(); });
     hrow.append(hmenu, infoButton(() => state.hist.name));
     const hopts = document.createElement('span');
     hopts.className = 'axis-options';
@@ -903,9 +905,9 @@
     summary: { title: 'Key numbers', scroll: true, run: async (index) => {
       const v = (await getSample(index)).values;
     const keys = ['Fleet.Finance.Breakeven_Price', 'Ground_Data_Centre.Finance.Breakeven_Price',
-                  'Comparison.Breakeven_Ratio', 'Fleet.Finance.Price', TARGET(),
-                  'Steady_State.Cost_Per_GPU_Hour', 'Fleet.Capital.Spacecraft_Cost',
-                  'Steady_State.Lifecycle_Cost', 'Fleet.Finance.NPV', 'Fleet.Finance.Payback',
+                  'Comparison.Breakeven_Ratio', TARGET(), 'Steady_State.Cost_Per_GPU_Hour',
+                  'Scale_Efficiency.Initial_Spacecraft_Cost', 'Economics.Manufacturing.Average_Spacecraft_Cost',
+                  'Fleet.Finance.Revenue', 'Fleet.Finance.Profit', 'Fleet.Finance.Payback',
                   ...AXES.map((a) => state.axes[a].name).filter(Boolean)];
     const dl = document.createElement('dl');
     dl.className = 'plotted';
@@ -918,10 +920,10 @@
     breakdown: { title: 'GPU-hour cost breakdown', run: async (index) => {
       const v = (await getSample(index)).values;
       if (noCost(v)) return;
-      const parts = ['Racks', 'Solar_Panels', 'Radiators', 'Structure', 'Bus', 'Launch', 'Launch_Insurance',
-                     'In_Orbit_Insurance', 'Ground_Control']
+      const parts = ['Racks', 'Solar_Panels', 'Radiators', 'Structure', 'Bus', 'Launch', 'Insurance',
+                     'Ground_Control']
         .map((k) => ({ k, v: v[`Fleet.Breakdown.${k}`] })).sort((a, b) => a.v - b.v);
-      const names = { In_Orbit_Insurance: 'In-orbit insurance' };
+      const names = {};
       detailsBody.insertAdjacentHTML('beforeend', `<p class="hint">Space ${fmt(v[TARGET()])} $/GPU-h · ground ${fmt(v['Ground_Data_Centre.Finance.Cost_Per_GPU_Hour'])} $/GPU-h</p>`);
       const c1 = miniChart(230);
       detailsBody.append(c1);

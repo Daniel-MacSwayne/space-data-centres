@@ -6,7 +6,7 @@ Deployment_      how many launch each month: the launch rate ramps up linearly,
 """
 import numpy as np
 
-from .component import Component_, Output_
+from .component import Component_, Output_, Value_
 
 
 class Launch_Vehicle_(Component_):
@@ -15,12 +15,12 @@ class Launch_Vehicle_(Component_):
         super().__init__(Inputs)
         self.Spacecraft = Spacecraft
 
-    @Output_('Payload bay volume', 'm³', Basis='intensive')
+    @Value_
     def Bay_Volume(self):
         """π × diameter² / 4 × length."""
         return np.pi * self.Fairing_Diameter ** 2 / 4 * self.Fairing_Length
 
-    @Output_('Racks per launch (volume limit)', '', Basis='intensive')
+    @Value_
     def Racks_Per_Launch(self):
         """Racks that fit in the payload bay by volume."""
         return np.floor(self.Packing_Fraction * self.Bay_Volume / self.Spacecraft.Compute_Racks.Rack.Volume)
@@ -40,10 +40,10 @@ class Launch_Vehicle_(Component_):
         """The tighter of the mass and volume limits."""
         return np.minimum(self.Per_Launch_By_Mass, self.Per_Launch_By_Volume)
 
-    @Output_('Initial launch price share', '$')
+    @Output_('Initial launch cost per spacecraft', '$')
     def Price_Share(self):
-        """Launch price / spacecraft per launch, before learning (inf if it does not
-        fit). See the fleet's capital for what launches actually cost."""
+        """First launch's price / spacecraft per launch, before learning (inf if
+        it does not fit)."""
         return self.Price / self.Spacecraft_Per_Launch
 
 

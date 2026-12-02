@@ -50,9 +50,12 @@ class Explorer_:
 
     @staticmethod
     def Describe_(variable):
+        """Name, unit and the normalisation chosen when it is picked: its own
+        for a shortcut, per spacecraft for spacecraft properties, else none."""
+        per = variable.get('per') or ('spacecraft' if variable['basis'] == 'spacecraft' else 'none')
         return dict(label=variable['label'], unit=variable['unit'], description=variable['description'],
                     input=variable['input'], basis=variable['basis'],
-                    normalisable=Normaliser_.Applies_(variable))
+                    normalisable=Normaliser_.Applies_(variable), per=per)
 
     def Folders_(self, sample):
         """Website folder path of every input. Costs live with their component in
@@ -64,18 +67,22 @@ class Explorer_:
             if 'website_folder' in parameter.Spec:
                 folders[name] = f"{parameter.Spec['website_folder']}.{leaf}"
                 continue
-            for i in range(len(groups), 0, -1):
+            for i in range(len(groups), 0, -1):       # a moved section takes its sub-sections along
                 group = self.Config.Node_('.'.join(groups[:i]))
                 if 'website_folder' in group:
-                    folders[name] = f"{group['website_folder']}.{name}"
+                    folders[name] = '.'.join([group['website_folder'], *groups[i:], leaf])
                     break
         return folders
 
     def Result_Folder_(self, name):
         """Website folder path of a result: moved by the config's website.results
-        (longest matching code path), e.g. Fleet.Finance.NPV -> Economics.Finance.Space.NPV."""
+        (longest matching code path), e.g. Fleet.Finance.NPV -> Economics.Space.NPV.
+        A moved section keeps each result's own name; a single moved result is
+        given its full new path."""
         moves = self.Config.Tree['website'].get('results', {})
         for path in sorted(moves, key=len, reverse=True):
+            if name == path:
+                return moves[path]
             if name.startswith(path + '.'):
                 return moves[path] + name[len(path):]
         return name
@@ -150,7 +157,9 @@ class Explorer_:
         """Every variable for one sample, plus its monthly path."""
         r, index = self.Results, int(index)
         h = r.History
-        return {'values': {name: float(v['value'][index]) for name, v in r.Variables.items()},
+        values = {name: float(r.Normalised_(name, v['per'])[0][index] if 'of' in v else v['value'][index])
+                  for name, v in r.Variables.items()}
+        return {'values': values,
                 'path': {name: To_List_(series[:, index]) for name, series in h.Series.items()},
                 'months': To_List_(h.Months / 12)}
 

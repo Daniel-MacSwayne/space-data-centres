@@ -33,6 +33,10 @@ class Learning_Curve_:
         learning = np.minimum(count, np.maximum(k_floor, 1))
         return (self.Sum_(learning) + self.Floor * np.maximum(count - learning, 0)) / count
 
+    def Unit_Factor_(self, k):
+        """Cost of the k-th unit / first-unit cost."""
+        return np.maximum(np.maximum(k, 1) ** self.B, self.Floor)
+
     def Total_Factor_(self, count):
         """Σ unit cost factors for the first `count` units. Fractional counts are
         allowed; below one unit the cost is linear in the count."""
@@ -59,6 +63,7 @@ class Scale_Efficiency_(Component_):
         self.Built, self.Launched = zeros.copy(), zeros.copy()                     # so far
         self.Built_Factor, self.Launched_Factor = zeros.copy(), zeros.copy()       # Σ learning factor
         self.Manufacturing_Spend, self.Launch_Spend = zeros.copy(), zeros.copy()   # $
+        self.Month_Factor = zeros.copy()      # Σ learning factor of this month's build
 
     def Build_(self, count):
         """Make and launch `count` more spacecraft. Returns what it costs: the
@@ -71,6 +76,7 @@ class Scale_Efficiency_(Component_):
         self.Built += count
         self.Launched += launches
         self.Built_Factor += built
+        self.Month_Factor = built
         self.Launched_Factor += launched
         self.Manufacturing_Spend += manufacturing
         self.Launch_Spend += launch
@@ -81,6 +87,16 @@ class Scale_Efficiency_(Component_):
         """Average cost to make the spacecraft built so far."""
         with np.errstate(divide='ignore', invalid='ignore'):
             return self.Manufacturing_Spend / self.Built
+
+    @Output_('Initial Spacecraft Cost', '$')
+    def Initial_Spacecraft_Cost(self):
+        """Cost to make the first spacecraft (hardware + racks), before scale efficiency."""
+        return self.Spacecraft.Cost
+
+    @Output_('Final Spacecraft Cost', '$')
+    def Final_Spacecraft_Cost(self):
+        """Cost to make the last spacecraft built, after scale efficiency."""
+        return self.Spacecraft.Cost * self.Manufacturing.Unit_Factor_(self.Built)
 
     @Output_('Manufacturing scale factor', '', Basis='intensive')
     def Manufacturing_Factor(self):
@@ -132,8 +148,3 @@ class Market_(Component_):
         """Discount factors at the start and the end of each month."""
         m = np.asarray(months)[:, None]
         return (1 + self.Discount_Rate) ** (-m / 12), (1 + self.Discount_Rate) ** (-(m + 1) / 12)
-
-    def Yearly_Discount_(self, years):
-        """Discount factors at the start and the end of each year."""
-        y = np.arange(years)[:, None]
-        return (1 + self.Discount_Rate) ** -y, (1 + self.Discount_Rate) ** -(y + 1)

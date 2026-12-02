@@ -20,7 +20,7 @@ from the others (e.g. the racks read the solar power).
 """
 import numpy as np
 
-from .component import CELSIUS_TO_KELVIN, STEFAN_BOLTZMANN, Component_, Output_
+from .component import CELSIUS_TO_KELVIN, STEFAN_BOLTZMANN, Component_, Output_, Value_
 
 
 class Part_(Component_):
@@ -37,7 +37,7 @@ class Part_(Component_):
 
 class Solar_Panels_(Part_):
 
-    @Output_('Solar power density, BOL', 'W/m²', Basis='intensive')
+    @Value_
     def Power_Per_M2(self):
         """Electrical power per m² = efficiency × solar flux."""
         return self.Efficiency * self.Environment.Solar_Flux
@@ -52,12 +52,12 @@ class Solar_Panels_(Part_):
         """Areal mass × area."""
         return self.Mass_Per_M2 * self.Area
 
-    @Output_('Solar specific power, BOL', 'W/kg', Basis='intensive')
+    @Value_
     def Power_Per_Kg(self):
         """Electrical power per kg of array."""
         return self.Power_Per_M2 / self.Mass_Per_M2
 
-    @Output_('Initial solar panel cost', '$')
+    @Value_
     def Cost(self):
         """Cost per m² × area, before scale efficiency."""
         return self.Cost_Per_M2 * self.Area
@@ -67,12 +67,12 @@ class Cooling_Loop_(Part_):
     """Moves heat from the racks to the radiators. If the radiators run hotter
     than the coolant, a heat pump lifts the heat, which costs power."""
 
-    @Output_('Cooling loop cold side', 'K', Basis='intensive')
+    @Value_
     def Cold_Side(self):
         """Rack coolant supply temperature − exchanger ΔT."""
         return self.Spacecraft.Compute_Racks.Rack.Coolant_Temperature + CELSIUS_TO_KELVIN - self.Exchanger_Delta_T
 
-    @Output_('Cooling loop hot side', 'K', Basis='intensive')
+    @Value_
     def Hot_Side(self):
         """Radiator temperature + exchanger ΔT."""
         return self.Spacecraft.Thermal_System.Radiators.Temperature + CELSIUS_TO_KELVIN + self.Exchanger_Delta_T
@@ -82,7 +82,7 @@ class Cooling_Loop_(Part_):
         """How far a heat pump must raise the temperature (0 if the radiator is cold enough)."""
         return np.maximum(self.Hot_Side - self.Cold_Side, 0)
 
-    @Output_('Heat pump power / heat moved', '', Basis='intensive')
+    @Value_
     def Heat_Pump_Fraction(self):
         """Lift / cold side / Carnot fraction."""
         return self.Lift / self.Cold_Side / self.Carnot_Fraction
@@ -100,17 +100,17 @@ class Radiators_(Part_):
     def Kelvin(self):
         return self.Temperature + CELSIUS_TO_KELVIN
 
-    @Output_('Radiator emitted heat', 'W/m²', Basis='intensive')
+    @Value_
     def Emitted_Per_M2(self):
         """faces × ε × σ × T⁴."""
         return self.Faces * self.Emissivity * STEFAN_BOLTZMANN * self.Kelvin ** 4
 
-    @Output_('Radiator absorbed Earth infrared', 'W/m²', Basis='intensive')
+    @Value_
     def Earth_IR_Per_M2(self):
         """faces × view factor × ε × Earth IR flux."""
         return self.Faces * self.Earth_View_Factor * self.Emissivity * self.Environment.Earth_IR_Flux
 
-    @Output_('Radiator absorbed albedo', 'W/m²', Basis='intensive')
+    @Value_
     def Albedo_Per_M2(self):
         """faces × view factor × α × albedo × terminator factor × solar flux."""
         e = self.Environment
@@ -133,12 +133,12 @@ class Radiators_(Part_):
         """Areal mass × area."""
         return self.Mass_Per_M2 * self.Area
 
-    @Output_('Radiator heat rejection capacity', 'W')
+    @Value_
     def Capacity(self):
         """Net rejection per m² × area."""
         return self.Net_Per_M2 * self.Area
 
-    @Output_('Initial radiator cost', '$')
+    @Value_
     def Cost(self):
         """Cost per m² × area, before scale efficiency."""
         return self.Cost_Per_M2 * self.Area
@@ -156,7 +156,7 @@ class Thermal_System_(Part_):
 class Rack_(Part_):
     """One compute rack (inputs); the same rack is used on the ground."""
 
-    @Output_('Rack volume', 'm³', Basis='rack')
+    @Value_
     def Volume(self):
         """Height × width × depth."""
         return self.Height * self.Width * self.Depth
@@ -170,7 +170,7 @@ class Compute_Racks_(Part_):
         super().__init__(Inputs, Spacecraft)
         self.Rack = Rack_(Inputs.Rack, Spacecraft)
 
-    @Output_('Power available for compute, BOL', 'W')
+    @Value_
     def Available_Power(self):
         """(Solar − overhead) / (1 + cooling fraction)."""
         s = self.Spacecraft
@@ -192,17 +192,17 @@ class Compute_Racks_(Part_):
         """Racks × GPUs per rack."""
         return self.Count * self.Rack.GPUs
 
-    @Output_('GPU memory', 'TB')
+    @Value_
     def GPU_Memory(self):
         """Racks × GPU memory per rack."""
         return self.Count * self.Rack.GPU_Memory
 
-    @Output_('CPU memory', 'TB')
+    @Value_
     def CPU_Memory(self):
         """Racks × CPU memory per rack."""
         return self.Count * self.Rack.CPU_Memory
 
-    @Output_('Cooling loop power, BOL', 'W')
+    @Value_
     def Cooling_Power(self):
         """Compute power × cooling fraction."""
         return self.Power * self.Spacecraft.Thermal_System.Cooling_Loop.Power_Fraction
@@ -222,7 +222,7 @@ class Compute_Racks_(Part_):
         """Racks × rack volume."""
         return self.Count * self.Rack.Volume
 
-    @Output_('Initial rack cost', '$')
+    @Value_
     def Cost(self):
         """Racks × rack price, before scale efficiency."""
         return self.Count * self.Rack.Price
@@ -231,7 +231,7 @@ class Compute_Racks_(Part_):
 class Bus_(Part_):
     """Avionics, attitude control, propulsion and comms: fixed mass and power."""
 
-    @Output_('Initial bus cost', '$')
+    @Value_
     def Cost(self):
         """Bus mass × cost per kg, before scale efficiency."""
         return self.Cost_Per_Kg * self.Mass
@@ -240,7 +240,7 @@ class Bus_(Part_):
 class Structure_(Part_):
     """Holds everything together; its mass scales with what it carries."""
 
-    @Output_('Solar + radiator + compute mass', 'kg')
+    @Value_
     def Carried_Mass(self):
         """The hardware the structure supports."""
         s = self.Spacecraft
@@ -251,7 +251,7 @@ class Structure_(Part_):
         """Structure fraction × (solar + radiator + compute mass)."""
         return self.Mass_Fraction * self.Carried_Mass
 
-    @Output_('Initial structure cost', '$')
+    @Value_
     def Cost(self):
         """Structure mass × cost per kg, before scale efficiency."""
         return self.Cost_Per_Kg * self.Mass
@@ -275,14 +275,14 @@ class Spacecraft_(Component_):
         """Solar + radiators + compute + structure + bus."""
         return self.Structure.Carried_Mass + self.Structure.Mass + self.Bus.Mass
 
-    @Output_('Initial Spacecraft Cost, excluding racks', '$')
+    @Value_
     def Hardware_Cost(self):
         """Cost to make the first spacecraft without its racks: solar + radiators +
         structure + bus, before scale efficiency."""
         return (self.Solar_Panels.Cost + self.Thermal_System.Radiators.Cost
                 + self.Structure.Cost + self.Bus.Cost)
 
-    @Output_('Initial Spacecraft Cost', '$')
+    @Value_
     def Cost(self):
         """Cost to make the first spacecraft: hardware + racks, before launch,
         insurance and scale efficiency."""
