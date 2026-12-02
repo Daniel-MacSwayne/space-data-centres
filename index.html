@@ -55,6 +55,7 @@
       <button data-analysis="breakdown" type="button" class="wide">GPU-hour cost breakdown</button>
       <button data-analysis="cash" type="button" class="wide">Cash position over time</button>
       <button data-analysis="sensitivity" type="button" class="wide">Sensitivity (each input ±10 %)</button>
+      <button data-analysis="proportions" type="button" class="wide">Show satellite proportions</button>
       <button data-analysis="values" type="button" class="wide">All values</button>
       <h2>All samples</h2>
       <button id="show-drivers" type="button" class="wide">What drives the cost?</button>
@@ -88,6 +89,13 @@
 
     <div id="tab-explorer" class="tab">
       <div id="plot"></div>
+      <section id="details" hidden>
+        <header>
+          <h2 id="details-title">Sample</h2>
+          <button id="details-close" type="button" title="Back to the plot">← Back to plot</button>
+        </header>
+        <div id="details-body"></div>
+      </section>
       <p id="status" role="status">Starting…</p>
     </div>
 
@@ -170,13 +178,6 @@
     <footer class="credit">Authored by Daniel MacSwayne – PhD Student</footer>
   </main>
 
-  <aside id="details" hidden>
-    <header>
-      <h2 id="details-title">Sample</h2>
-      <button id="details-close" type="button" title="Close">×</button>
-    </header>
-    <div id="details-body"></div>
-  </aside>
 
   <script src="web/app.js"></script>
 </body>

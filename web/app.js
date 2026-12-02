@@ -843,14 +843,14 @@
     detailsBody.innerHTML = '<p class="hint">Calculating…</p>';
     if (detailsEl.hidden) {
       detailsEl.hidden = false;
-      requestAnimationFrame(() => Plotly.Plots.resize(plotEl));
+      plotEl.hidden = true;
     }
   }
 
   function miniChart(height) {
     const div = document.createElement('div');
     div.className = 'mini-chart';
-    div.style.height = height + 'px';
+    div.style.height = Math.round(Math.max(1.5 * height, 320)) + 'px';
     return div;
   }
 
@@ -975,6 +975,19 @@
                  zeroline: true, zerolinecolor: '#5f6b76', showline: true, linecolor: '#5f6b76' },
         yaxis: { automargin: true, tickfont: { color: INPUT_COLOUR } } }), MINI_CONFIG);
     } },
+    proportions: { title: 'Satellite proportions', run: async (index) => {
+      const v = (await getSample(index)).values;
+      const vol = v['spacecraft.compute.volume'], solar = v['spacecraft.solar.area'], rad = v['spacecraft.thermal.area'];
+      if (![vol, solar, rad].every((x) => Number.isFinite(x) && x > 0)) {
+        detailsBody.insertAdjacentHTML('beforeend', '<p class="hint">This sample has no valid design to draw.</p>');
+        return;
+      }
+      detailsBody.append(satelliteDiagram(vol, solar, rad));
+      detailsBody.insertAdjacentHTML('beforeend', `<p class="hint">Drawn to scale, seen face-on. The centre square `
+        + `is the compute racks packed into a cube (${fmt(vol)} m³, side ${fmt(Math.cbrt(vol))} m). The blue planes `
+        + `are the solar panels (${fmt(solar)} m² in total, half on each side); the white planes are the radiators `
+        + `(${fmt(rad)} m², half on each side). Each plane is drawn as a square of its true area.</p>`);
+    } },
     values: { title: 'All values', run: async (index) => {
       const v = (await getSample(index)).values;
     const nodes = new Map();
@@ -1002,6 +1015,46 @@
     }
     } },
   };
+
+  // Simple 2D sketch, to scale: rack cube in the centre, solar panels above
+  // and below, radiators left and right; each plane a square of its area.
+  function satelliteDiagram(volume, solarArea, radiatorArea) {
+    const c = Math.cbrt(volume), s = Math.sqrt(solarArea / 2), r = Math.sqrt(radiatorArea / 2);
+    // Booms push the planes clear of each other when they are wider than the racks
+    const gap = 0.04 * (c + s + r);
+    const ys = c / 2 + Math.max(0, (r - c) / 2 + gap);     // solar panels start here
+    const xr = c / 2 + Math.max(0, (s - c) / 2 + gap);     // radiators start here
+    const W = 2 * (xr + r), H = 2 * (ys + s), pad = 0.08 * Math.max(W, H);
+    const vb = [-W / 2 - pad, -H / 2 - pad, W + 2 * pad, H + 2 * pad];
+    const k = Math.max(W, H) / 100;            // stroke and text scale
+    const rect = (x, y, w, h, fill, stroke) =>
+      `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" stroke="${stroke}" stroke-width="${0.3 * k}"/>`;
+    const text = (x, y, t) => `<text x="${x}" y="${y}" font-size="${2.6 * k}" text-anchor="middle" `
+      + `dominant-baseline="middle" fill="#24292f">${t}</text>`;
+    // Scale bar: a round length about a fifth of the width
+    const raw = W / 5, mag = 10 ** Math.floor(Math.log10(raw));
+    const bar = [1, 2, 5, 10].map((m) => m * mag).filter((x) => x <= raw).pop() || mag;
+    const bx = -W / 2 + pad * 0.2, by = H / 2 + pad * 0.55;
+    const svg = `<svg class="sat-diagram" viewBox="${vb.join(' ')}" preserveAspectRatio="xMidYMid meet"
+      xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Satellite proportions">
+      <path d="M0 ${-ys} V${ys} M${-xr} 0 H${xr}" stroke="#8c959f" stroke-width="${0.6 * k}"/>
+      ${rect(-s / 2, -ys - s, s, s, '#2f6fd6', '#1a4c9c')}
+      ${rect(-s / 2, ys, s, s, '#2f6fd6', '#1a4c9c')}
+      ${rect(-xr - r, -r / 2, r, r, '#ffffff', '#5f6b76')}
+      ${rect(xr, -r / 2, r, r, '#ffffff', '#5f6b76')}
+      ${rect(-c / 2, -c / 2, c, c, '#3b3f45', '#24292f')}
+      ${text(0, -ys - s / 2, `<tspan fill="#fff">Solar panel ${fmt(solarArea / 2)} m²</tspan>`)}
+      ${text(0, ys + s / 2, `<tspan fill="#fff">Solar panel ${fmt(solarArea / 2)} m²</tspan>`)}
+      ${text(-xr - r / 2, r / 2 + 2.5 * k, `Radiator ${fmt(radiatorArea / 2)} m²`)}
+      ${text(xr + r / 2, r / 2 + 2.5 * k, `Radiator ${fmt(radiatorArea / 2)} m²`)}
+      ${text(0, c / 2 + 2.5 * k, `Racks ${fmt(volume)} m³`)}
+      <line x1="${bx}" y1="${by}" x2="${bx + bar}" y2="${by}" stroke="#24292f" stroke-width="${0.5 * k}"/>
+      ${text(bx + bar / 2, by + 2.5 * k, `${fmt(bar)} m`)}
+    </svg>`;
+    const wrap = document.createElement('div');
+    wrap.innerHTML = svg;
+    return wrap.firstElementChild;
+  }
 
   async function showAnalysis(kind) {
     lastAnalysis = kind;
@@ -1044,6 +1097,7 @@
 
   document.getElementById('details-close').addEventListener('click', () => {
     detailsEl.hidden = true;
+    plotEl.hidden = false;
     if (lastScatter && state.type === 'scatter') drawScatterWith(null);
     requestAnimationFrame(() => Plotly.Plots.resize(plotEl));
   });
