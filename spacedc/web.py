@@ -116,6 +116,7 @@ class Explorer_:
         """Run with the interface's settings. Returns a short status."""
         inputs = self.Config.With_(overrides).Sample_(n=int(n), seed=int(seed))
         self.Results = Simulation_(inputs).Run_()
+        self.Sorted = None
         return {'n': self.Results.N, 'valid': int(self.Results.Valid.sum()),
                 'months': len(self.Results.History.Months)}
 
@@ -162,6 +163,31 @@ class Explorer_:
         return {'values': values,
                 'path': {name: To_List_(series[:, index]) for name, series in h.Series.items()},
                 'months': To_List_(h.Months / 12)}
+
+    def Percentiles_(self, index):
+        """Where one sample's results sit among all valid samples:
+        {name: {'percentile': 0-100, 'p10': ..., 'p90': ...}} (shortcuts at
+        their own normalisation, as Sample_ gives them)."""
+        r, index = self.Results, int(index)
+        if getattr(self, 'Sorted', None) is None or self.Sorted[0] is not r:
+            self.Sorted = (r, {})
+            for name, v in r.Variables.items():
+                if v['input']:
+                    continue
+                values = r.Normalised_(name, v['per'])[0] if 'of' in v else v['value']
+                values = np.broadcast_to(values, (r.N,))
+                finite = np.sort(values[r.Valid & np.isfinite(values)])
+                self.Sorted[1][name] = (values, finite)
+        found = {}
+        for name, (values, finite) in self.Sorted[1].items():
+            x = values[index]
+            if not len(finite) or not np.isfinite(x):
+                continue
+            below = np.searchsorted(finite, x, 'left')
+            same = np.searchsorted(finite, x, 'right') - below
+            found[name] = {'percentile': float(100 * (below + same / 2) / len(finite)),
+                           'p10': float(np.percentile(finite, 10)), 'p90': float(np.percentile(finite, 90))}
+        return found
 
     def Cheapest_(self):
         """Index of the valid sample with the lowest GPU-hour cost."""

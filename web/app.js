@@ -627,8 +627,6 @@
   const OUTPUT_COLOUR = '#1f5fae';     // calculated results
   const isInput = (name) => !!(VARS[name] || {}).input;
   const varColour = (name) => (isInput(name) ? INPUT_COLOUR : OUTPUT_COLOUR);
-  const BASIS_TAG = { spacecraft: 'per spacecraft', fleet: 'fleet total', rack: 'per rack' };
-  const basisTag = (name) => BASIS_TAG[(VARS[name] || {}).basis] || '';
   const ORANGE = '#c4570f';
   const COLORSCALE = [[0, '#c6dbef'], [0.5, '#4a8bc9'], [1, '#08306b']];
   const BASE_LAYOUT = () => ({
@@ -870,11 +868,16 @@
   // ------------------------------------------------------------------
 
   let current = null;          // {index, why}: the sample being analysed
-  let lastAnalysis = 'summary';
+  let lastAnalysis = 'values';
   const sampleCache = new Map();
   const getSample = (i) => {
     if (!sampleCache.has(i)) sampleCache.set(i, py('Sample_', i));
     return sampleCache.get(i);
+  };
+  const pctCache = new Map();
+  const getPercentiles = (i) => {
+    if (!pctCache.has(i)) pctCache.set(i, py('Percentiles_', i));
+    return pctCache.get(i);
   };
   const sensCache = new Map();
   const getSens = (i) => {
@@ -902,21 +905,6 @@
   }
 
   const ANALYSES = {
-    summary: { title: 'Key numbers', scroll: true, run: async (index) => {
-      const v = (await getSample(index)).values;
-    const keys = ['Fleet.Finance.Breakeven_Price', 'Ground_Data_Centre.Finance.Breakeven_Price',
-                  'Comparison.Breakeven_Ratio', TARGET(), 'Steady_State.Cost_Per_GPU_Hour',
-                  'Scale_Efficiency.Initial_Spacecraft_Cost', 'Economics.Manufacturing.Average_Spacecraft_Cost',
-                  'Fleet.Finance.Revenue', 'Fleet.Finance.Profit', 'Fleet.Finance.Payback',
-                  ...AXES.map((a) => state.axes[a].name).filter(Boolean)];
-    const dl = document.createElement('dl');
-    dl.className = 'plotted';
-    for (const k of [...new Set(keys)]) dl.insertAdjacentHTML('beforeend',
-      `<dt style="color:${varColour(k)}">${withUnit(label(k), VARS[k].unit)}`
-      + `${basisTag(k) ? ` <span class="basis">${basisTag(k)}</span>` : ''}</dt><dd>${fmt(v[k])}</dd>`);
-    detailsBody.append(dl);
-
-    } },
     breakdown: { title: 'GPU-hour cost breakdown', run: async (index) => {
       const v = (await getSample(index)).values;
       if (noCost(v)) return;
@@ -993,79 +981,69 @@
       }
       detailsBody.append(satelliteDiagram(vol, solar, rad));
       detailsBody.insertAdjacentHTML('beforeend', `<p class="hint">Drawn to scale, seen face-on. The centre square `
-        + `is the compute racks packed into a cube (${fmt(vol)} m³, side ${fmt(Math.cbrt(vol))} m). The blue planes `
+        + `is the compute spread into a flat slab ${SLAB} m thick: ${fmt(vol / SLAB)} m² holds its ${fmt(vol)} m³. The blue planes `
         + `are the solar panels (${fmt(solar)} m² in total, half on each side); the white planes are the radiators `
         + `(${fmt(rad)} m², half on each side). Each plane is drawn as a square of its true area.</p>`);
     } },
-    settings: { title: 'Sample settings', scroll: true, run: async (index) => {
-      const v = (await getSample(index)).values;
-      detailsBody.insertAdjacentHTML('beforeend', `<p class="hint">The inputs this sample drew, and where each sits in `
-        + `the range it was sampled from. Break-even price: <strong>${fmt(v['Fleet.Finance.Breakeven_Price'])} $/GPU-h</strong> `
-        + `in space, ${fmt(v['Ground_Data_Centre.Finance.Breakeven_Price'])} $/GPU-h on the ground.</p>`);
-      const sampled = params.filter((p) => p.mode !== 'fixed'), fixed = params.filter((p) => p.mode === 'fixed');
-      const pos = (p, x) => {
-        if (p.mode === 'normal') return Math.min(1, Math.max(0, 0.5 + (x - p.mean) / (4 * p.sd)));
-        const t = (a) => (p.scale === 'log' ? Math.log(a) : a);
-        return Math.min(1, Math.max(0, (t(x) - t(p.min)) / (t(p.max) - t(p.min))));
-      };
-      const range = (p) => (p.mode === 'normal' ? `${fmt(p.mean)} ± ${fmt(p.sd)}` : `${fmt(p.min)} – ${fmt(p.max)}`
-        + (p.scale === 'log' ? ' (log)' : ''));
-      const rows = (list, withBar) => list.map((p) => {
-        const x = v[p.name];
-        const bar = withBar ? `<td class="pos"><span class="track"><span class="mark" style="left:${(100 * pos(p, x)).toFixed(1)}%"></span></span></td>` : '';
-        return `<tr><td class="in">${label(p.name)}${unitHTML(p.name)}</td><td class="num">${fmt(x)}</td>`
-          + `${bar}<td class="rng">${withBar ? range(p) : ''}</td></tr>`;
-      }).join('');
-      const head = (title, list) => {
-        const groups = new Map();
-        for (const p of list) {
-          const g = groupLabel(folderOf(p.name).slice(0, -1).join('.'));
-          if (!groups.has(g)) groups.set(g, []);
-          groups.get(g).push(p);
-        }
-        return groups;
-      };
-      let html = '<table class="settings"><thead><tr><th>Sampled input</th><th class="num">This sample</th>'
-        + '<th>Low ← → high</th><th class="rng">Sampled from</th></tr></thead>';
-      for (const [g, list] of head('', sampled)) html += `<tbody><tr class="grp"><td colspan="4">${g}</td></tr>${rows(list, true)}</tbody>`;
-      html += '</table>';
-      detailsBody.insertAdjacentHTML('beforeend', html);
-      const d = collapsible('detail:fixed-inputs', `Fixed inputs (${fixed.length})`, 'folder');
-      d.insertAdjacentHTML('beforeend', `<table class="settings">${rows(fixed, false)}</table>`);
-      detailsBody.append(d);
-    } },
     values: { title: 'All values', scroll: true, run: async (index) => {
-      const v = (await getSample(index)).values;
-    const nodes = new Map();
-    for (const name of Object.keys(VARS)) {
-      const parts = folderOf(name);
-      let parent = detailsBody;
-      for (let i = 1; i < parts.length; i++) {
-        const path = parts.slice(0, i).join('.');
-        if (!nodes.has(path)) {
-          const d = collapsible('detail:' + path, groupLabel(path), 'folder');
-          d.table = document.createElement('table');
-          d.append(d.table);
-          parent.append(d);
-          nodes.set(path, d);
+      const [sample, pcts] = await Promise.all([getSample(index), getPercentiles(index)]);
+      const v = sample.values;
+      detailsBody.insertAdjacentHTML('beforeend', '<p class="hint"><span class="in">Inputs</span>: where this '
+        + 'sample sits in the range it was drawn from. <span class="out">Results</span>: its percentile among '
+        + `all valid samples (the range shown is 10th – 90th percentile). Break-even price <strong>${fmt(v['Fleet.Finance.Breakeven_Price'])} $/GPU-h</strong> `
+        + `in space, ${fmt(v['Ground_Data_Centre.Finance.Breakeven_Price'])} $/GPU-h on the ground.</p>`);
+      const spec = Object.fromEntries(params.map((p) => [p.name, p]));
+      const inputPos = (p, x) => {
+        if (p.mode === 'normal') return 0.5 + (x - p.mean) / (4 * p.sd);
+        const f = (a) => (p.scale === 'log' ? Math.log(a) : a);
+        return (f(x) - f(p.min)) / (f(p.max) - f(p.min));
+      };
+      const inputRange = (p) => (p.mode === 'normal' ? `${fmt(p.mean)} ± ${fmt(p.sd)}`
+        : `${fmt(p.min)} – ${fmt(p.max)}${p.scale === 'log' ? ' (log)' : ''}`);
+      const ordinal = (n) => { const r = Math.round(n); const s = (r % 100 >= 11 && r % 100 <= 13) ? 'th'
+        : ({ 1: 'st', 2: 'nd', 3: 'rd' }[r % 10] || 'th'); return `${r}${s}`; };
+      const bar = (f) => `<span class="track"><span class="mark" style="left:${(100 * Math.min(1, Math.max(0, f))).toFixed(1)}%"></span></span>`;
+      const row = (name) => {
+        const meta = VARS[name], x = v[name], input = !!meta.input;
+        const tr = document.createElement('tr');
+        tr.className = input ? 'input' : 'result';
+        let pos = '', rng = '';
+        if (input) {
+          const p = spec[name];
+          if (p && p.mode !== 'fixed') { pos = bar(inputPos(p, x)); rng = inputRange(p); } else rng = 'fixed';
+        } else if (pcts[name]) {
+          const q = pcts[name];
+          pos = bar(q.percentile / 100);
+          rng = `${ordinal(q.percentile)} pct · ${fmt(q.p10)} – ${fmt(q.p90)}`;
         }
-        parent = nodes.get(path);
-      }
-      const tr = document.createElement('tr');
-      if (VARS[name].input) tr.className = 'input';
-      tr.innerHTML = `<td>${withUnit(VARS[name].label, VARS[name].unit)}`
-        + `${basisTag(name) ? ` <span class="basis">${basisTag(name)}</span>` : ''} </td><td>${fmt(v[name])}</td>`;
-      tr.classList.add(VARS[name].input ? 'input' : 'result');
-      tr.firstChild.append(infoButton(name));
-      parent.table.append(tr);
-    }
+        tr.innerHTML = `<td class="${input ? 'in' : 'out'}">${meta.label}${unitHTML(name)} </td>`
+          + `<td class="num">${fmt(x)}</td><td class="pos">${pos}</td><td class="rng">${rng}</td>`;
+        tr.firstChild.append(infoButton(name));
+        return tr;
+      };
+      // Same folders and order as the menus
+      const fill = (node, parent) => {
+        if (node.vars.length) {
+          const table = document.createElement('table');
+          table.className = 'settings';
+          node.vars.forEach((name) => table.append(row(name)));
+          parent.append(table);
+        }
+        for (const [path, child] of node.children) {
+          const d = collapsible('detail:' + path, groupLabel(path), 'folder');
+          parent.append(d);
+          fill(child, d);
+        }
+      };
+      fill(variableTree(), detailsBody);
     } },
   };
 
-  // Simple 2D sketch, to scale: rack cube in the centre, solar panels above
+  // Simple 2D sketch, to scale: the compute as a flat slab in the centre, solar panels above
   // and below, radiators left and right; each plane a square of its area.
+  const SLAB = 0.2;            // m: thickness of the flat compute slab in the diagram
   function satelliteDiagram(volume, solarArea, radiatorArea) {
-    const c = Math.cbrt(volume), s = Math.sqrt(solarArea / 2), r = Math.sqrt(radiatorArea / 2);
+    const c = Math.sqrt(volume / SLAB), s = Math.sqrt(solarArea / 2), r = Math.sqrt(radiatorArea / 2);
     // Booms push the planes clear of each other when they are wider than the racks
     const gap = 0.04 * (c + s + r);
     const ys = c / 2 + Math.max(0, (r - c) / 2 + gap);     // solar panels start here
@@ -1093,7 +1071,7 @@
       ${text(0, ys + s / 2, `<tspan fill="#fff">Solar panel ${fmt(solarArea / 2)} m²</tspan>`)}
       ${text(-xr - r / 2, r / 2 + 2.5 * k, `Radiator ${fmt(radiatorArea / 2)} m²`)}
       ${text(xr + r / 2, r / 2 + 2.5 * k, `Radiator ${fmt(radiatorArea / 2)} m²`)}
-      ${text(0, c / 2 + 2.5 * k, `Racks ${fmt(volume)} m³`)}
+      ${text(0, c / 2 + 2.5 * k, `Compute ${fmt(volume / SLAB)} m² × ${SLAB} m`)}
       <line x1="${bx}" y1="${by}" x2="${bx + bar}" y2="${by}" stroke="#24292f" stroke-width="${0.5 * k}"/>
       ${text(bx + bar / 2, by + 2.5 * k, `${fmt(bar)} m`)}
     </svg>`;
@@ -1117,7 +1095,7 @@
   }
   const showSample = (index, why = 'clicked') => {
     setCurrent(index, why);
-    return showAnalysis(lastAnalysis === 'drivers' ? 'summary' : lastAnalysis);
+    return showAnalysis(lastAnalysis === 'drivers' ? 'values' : lastAnalysis);
   };
 
   async function showDrivers() {
@@ -1132,16 +1110,14 @@
     if (PHONE) openSettings(false);
     detailsBody.insertAdjacentHTML('beforeend', '<p class="hint">Across all valid samples: the share of '
       + 'the spread in GPU-hour cost explained by each sampled input (log-linear fit, '
-      + `explains ${Math.round(100 * d.r2)} %). "Min → max" is the factor on cost when the input moves `
-      + 'across its whole range, others equal.</p>');
+      + `explains ${Math.round(100 * d.r2)} %).</p>`);
     const top = d.drivers.slice(0, 15).reverse();
     const c = miniChart(Math.max(200, 24 * top.length + 50));
     detailsBody.append(c);
     Plotly.newPlot(c, [{ type: 'bar', orientation: 'h', marker: { color: BLUE },
       y: top.map((r) => label(r.name)), x: top.map((r) => 100 * r.share),
-      text: top.map((r) => `× ${fmt(r.range_factor)}`), textposition: 'outside', cliponaxis: false,
       hovertemplate: '%{y}: %{x:.3g} % of the spread<extra></extra>' }],
-      Object.assign({}, MINI, { margin: { l: 10, r: 60, t: 4, b: 30 },
+      Object.assign({}, MINI, { margin: { l: 10, r: 20, t: 4, b: 30 },
         yaxis: { automargin: true, tickfont: { color: INPUT_COLOUR } },
         xaxis: { ticksuffix: '%', gridcolor: '#e3e7eb', title: { text: 'Share of spread in cost per GPU-hour (%)' },
                  showline: true, linecolor: '#5f6b76' } }), MINI_CONFIG);

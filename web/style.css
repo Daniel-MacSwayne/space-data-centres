@@ -600,7 +600,8 @@ table.settings th { text-align: left; font-weight: 600; color: var(--muted); fon
   border-bottom: 1px solid var(--border); }
 table.settings td { padding: 3px 8px; border-bottom: 1px solid #eef0f2; }
 table.settings tr.grp td { font-weight: 600; padding-top: 10px; color: #24292f; border-bottom: none; }
-table.settings td.in { color: var(--input); }
+table.settings td.in, .hint .in { color: var(--input); }
+table.settings td.out, .hint .out { color: var(--accent); }
 table.settings .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 table.settings .rng { color: var(--muted); white-space: nowrap; }
 table.settings td.pos { width: 160px; }
