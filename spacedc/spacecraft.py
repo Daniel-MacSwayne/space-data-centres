@@ -47,6 +47,14 @@ class Solar_Panels_(Part_):
         """Total solar array output at beginning of life."""
         return self.Power_Per_M2 * self.Area
 
+    @Output_('Solar panel power, design EOL', 'W')
+    def Power_EOL(self):
+        """Output after degrading for the target lifetime (to its last full month
+        of service). The power budget is sized to this, so every rack runs for
+        the whole target life."""
+        months = np.ceil(self.Spacecraft.Reliability.Target_Lifetime * 12) - 1
+        return self.Power * (1 - self.Degradation_Per_Year) ** (months / 12)
+
     @Output_('Solar panel mass', 'kg')
     def Mass(self):
         """Areal mass × area."""
@@ -163,9 +171,10 @@ class Rack_(Part_):
 
 
 class Compute_Racks_(Part_):
-    """Compute sized to the solar power. The rack inputs describe one standard
-    rack; a custom one is assumed to be built to fit, so the count is
-    continuous (1.75 racks' worth is fine) and no power is wasted."""
+    """Compute sized to the solar power at the design end of life, so it runs
+    in full for the whole target lifetime. The rack inputs describe one
+    standard rack; a custom one is assumed to be built to fit, so the count
+    is continuous (1.75 racks' worth is fine)."""
     Children = ('Rack',)
 
     def __init__(self, Inputs, Spacecraft):
@@ -174,10 +183,10 @@ class Compute_Racks_(Part_):
 
     @Value_
     def Available_Power(self):
-        """(Solar − overhead) / (1 + cooling fraction)."""
+        """(Design EOL solar − overhead) / (1 + cooling fraction)."""
         s = self.Spacecraft
         cooling = s.Thermal_System.Cooling_Loop.Power_Fraction
-        return (s.Solar_Panels.Power - s.Bus.Overhead_Power) / (1 + cooling)
+        return np.maximum(s.Solar_Panels.Power_EOL - s.Bus.Overhead_Power, 0) / (1 + cooling)
 
     @Output_("Racks' worth of compute", '')
     def Count(self):

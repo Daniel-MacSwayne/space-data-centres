@@ -29,20 +29,21 @@ def No_Learning_(n=2000, seed=3):
                           'Scale_Efficiency.Launch_Learning_Rate': one})
 
 
-def test_compute_uses_all_the_power():
-    """Compute is continuous (a custom rack is built to fit), so racks +
-    cooling + bus overhead use exactly the solar power, and all of it
-    becomes heat."""
+def test_compute_sized_for_end_of_life():
+    """Compute is continuous (a custom rack is built to fit) and sized so that
+    racks + cooling + bus overhead use exactly the design end-of-life solar
+    power: every rack runs for the whole target life."""
     r = Run_(2000, 3)
     v = r.Value_
-    solar = v('Spacecraft.Solar_Panels.Power')
+    eol = v('Spacecraft.Solar_Panels.Power_EOL')
     cooling = v('Spacecraft.Thermal_System.Cooling_Loop.Power_Fraction')
     overhead = v('Spacecraft.Bus.Overhead_Power')
-    assert Close_(overhead, v('Spacecraft.Bus.Overhead_Fraction') * solar)[0]
-    assert Close_(v('Spacecraft.Compute_Racks.Power') * (1 + cooling) + overhead, solar)[0]
-    assert Close_(v('Spacecraft.Compute_Racks.Heat_Load'), solar)[0]
-    assert Close_(v('Spacecraft.Compute_Racks.Power'),
-                  v('Spacecraft.Compute_Racks.Count') * v('Spacecraft.Compute_Racks.Rack.Power'))[0]
+    ok = eol > overhead
+    assert Close_(overhead, v('Spacecraft.Bus.Overhead_Fraction') * v('Spacecraft.Solar_Panels.Power'))[0]
+    assert Close_((v('Spacecraft.Compute_Racks.Power') * (1 + cooling) + overhead)[ok], eol[ok])[0]
+    assert Close_(v('Spacecraft.Compute_Racks.Heat_Load')[ok], eol[ok])[0]
+    assert Close_(v('Fleet.Lifecycle.Solar_Power_EOL'), eol)[0]
+    assert np.all(v('Fleet.Lifecycle.Running_Fraction_EOL')[ok] > 1 - 1e-9)
 
 
 def test_capital_without_learning():
