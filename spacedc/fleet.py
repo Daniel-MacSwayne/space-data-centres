@@ -22,8 +22,8 @@ class Lifecycle_(Component_):
     """One satellite's life: monthly survival and degradation factors, and the
     ages (in months) at which things change.
 
-    Retirement is gradual: satellites live the Mean Satellite Lifetime ± the
-    spread, modelled as SPLIT equal sub-batches with lifetimes spread evenly
+    Retirement is gradual: satellites live the target lifetime ± the spread (in years),
+    modelled as SPLIT equal sub-batches with lifetimes spread evenly
     over that range. A sub-batch with life L serves clip(L − age, 0, 1) of
     the month at that age."""
     Label = 'One satellite over its life'
@@ -56,9 +56,9 @@ class Lifecycle_(Component_):
 
         # Retirement, one sub-batch at a time
         reliability = s.Reliability
-        self.Life_Months = reliability.Mean_Satellite_Lifetime * 12
+        self.Life_Months = reliability.Target_Lifetime * 12
         offsets = (np.arange(self.SPLIT) + 0.5) / self.SPLIT * 2 - 1      # −0.8 … 0.8
-        self.Lives = (1 + offsets[:, None] * reliability.Lifetime_Spread[None, :]) * self.Life_Months[None, :]
+        self.Lives = np.maximum(self.Life_Months[None, :] + offsets[:, None] * reliability.Lifetime_Spread[None, :] * 12, 1)
         self.Retire_Ages = np.ceil(self.Lives)                 # first age with no service
         self.Last_Ages = self.Retire_Ages - 1                  # last (maybe partial) month
         self.Last_Fractions = self.Lives - self.Last_Ages

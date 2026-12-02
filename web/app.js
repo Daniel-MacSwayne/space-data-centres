@@ -136,7 +136,7 @@
 
   function resetParams() {
     params = CAT.parameters.filter((p) => !p.name.startsWith('simulation.')).map((p) => {
-      const q = { name: p.name, bounds: p.bounds, scale: p.scale || 'lin', advanced: !!p.advanced };
+      const q = { name: p.name, bounds: p.bounds, scale: p.scale || 'lin' };
       if ('value' in p) return Object.assign(q, { mode: 'fixed', value: p.value, min: p.value, max: p.value,
                                                   mean: p.value, sd: 0 });
       if (p.distribution === 'normal') {
@@ -272,15 +272,12 @@
     root.innerHTML = '';
     const nodes = new Map();
     for (const p of params) {
-      // Advanced parameters sit in an 'Advanced' folder inside their group
-      const folder = folderOf(p.name);
-      const parts = p.advanced ? [...folder.slice(0, -1), '_advanced', folder[folder.length - 1]] : folder;
+      const parts = folderOf(p.name);
       let parent = root;
       for (let i = 1; i < parts.length; i++) {
         const path = parts.slice(0, i).join('.');
         if (!nodes.has(path)) {
-          const name = parts[i - 1] === '_advanced' ? 'Advanced' : groupLabel(path);
-          const d = collapsible('folder:' + path, name, 'folder' + (parts[i - 1] === '_advanced' ? ' advanced' : ''));
+          const d = collapsible('folder:' + path, groupLabel(path), 'folder');
           parent.append(d);
           nodes.set(path, d);
         }

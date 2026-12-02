@@ -24,7 +24,6 @@
 #                              clipped to them, and so is the ±10 % sensitivity.
 #     integer: true            round samples to whole numbers
 #     basis: rack              a property of one rack (default: intensive)
-#     advanced: true           listed under an Advanced folder on the website
 #     website_folder: X        shown under folder X on the website instead.
 #                              Costs live with their component in the code but
 #                              are grouped under Economics on the website.
@@ -96,7 +95,6 @@ Environment:
     description: In a dawn-dusk orbit the ground below is near the day/night line, so only this fraction of the full
       reflected sunlight reaches the radiators.
     range: [0.1, 0.4]
-    advanced: true
 
 Spacecraft:
   label: Spacecraft
@@ -173,7 +171,6 @@ Spacecraft:
         unit: ''
         description: Number of radiating faces per panel.
         value: 2
-        advanced: true
       Earth_View_Factor:
         label: Radiator view factor to Earth
         bounds: [0, 1]
@@ -181,7 +178,6 @@ Spacecraft:
         description: Fraction of each face's view taken up by the Earth. ~0.25 for a panel edge-on to the Earth at ~600
           km.
         range: [0.2, 0.3]
-        advanced: true
       Cost_Per_M2:
         label: Radiator cost
         unit: $/m²
@@ -239,43 +235,39 @@ Spacecraft:
         label: GPU failure rate in orbit
         bounds: [0, 1]
         unit: /yr
-        description: Fraction of GPUs that fail each year in orbit. They cannot be repaired.
-        range: [0.01, 0.05]
+        description: Fraction of GPUs that fail each year in orbit, for any reason. A failed GPU is lost (it cannot be
+          repaired) but the rest of its rack keeps running.
+        range: [0.01, 0.03]
       GPU_Memory:
         label: Rack GPU memory
         basis: rack
         unit: TB
         description: GPU (HBM) memory per rack.
         value: 20.7
-        advanced: true
       CPU_Memory:
         label: Rack CPU memory
         basis: rack
         unit: TB
         description: CPU memory per rack.
         value: 54
-        advanced: true
       Height:
         label: Rack height
         basis: rack
         unit: m
         description: Rack height.
         value: 2.3
-        advanced: true
       Width:
         label: Rack width
         basis: rack
         unit: m
         description: Rack width.
         value: 0.6
-        advanced: true
       Depth:
         label: Rack depth
         basis: rack
         unit: m
         description: Rack depth.
         value: 1.2
-        advanced: true
       Price:
         label: Rack price
         basis: rack
@@ -325,25 +317,23 @@ Spacecraft:
       website_folder: Economics.Unit_Costs
   Reliability:
     label: Reliability
-    Mean_Satellite_Lifetime:
-      label: Mean Satellite Lifetime
+    Target_Lifetime:
+      label: Target satellite operational lifetime
       unit: yr
-      description: Average service life of a satellite (and of the equivalent ground hardware), sampled per Monte Carlo
-        sample. Separate from the simulation duration; retired satellites are replaced.
-      distribution: normal
-      range: [6.5, 1]
-      bounds: [1, .inf]
+      description: Planned service life of the fleet's satellites (and of the equivalent ground hardware), varied between
+        Monte Carlo samples. Separate from the simulation duration; retired satellites are replaced.
+      range: [3, 10]
     Lifetime_Spread:
-      label: Satellite Lifetime spread
-      unit: ''
-      description: Each satellite lives the Mean Satellite Lifetime ± this fraction (uniform), so a generation retires
-        gradually instead of all at once.
-      value: 0.1
-      bounds: [0, 0.5]
+      label: Satellite lifetime spread
+      unit: yr
+      description: Within a sample, each satellite lives the target lifetime ± up to this many years (uniform), so a
+        generation retires gradually instead of all at once.
+      value: 1
+      bounds: [0, .inf]
     Loss_Rate:
       label: Spacecraft loss rate
       unit: /yr
-      description: Chance per year that a whole spacecraft fails (e.g. debris strike, power or attitude failure), taking
+      description: Chance per year that a whole spacecraft fails for any reason (e.g. debris strike, power or attitude failure), taking
         all its GPUs with it. Applied to the fleet as an expected loss.
       range: [0.001, 0.01]
       bounds: [0, 1]
@@ -372,7 +362,6 @@ Launch_Vehicle:
     description: Fraction of the payload bay volume that racks can fill. Solar panels and radiators are assumed to
       fold away.
     range: [0.4, 0.7]
-    advanced: true
   Price:
     label: Launch price
     unit: $
@@ -423,15 +412,15 @@ Scale_Efficiency:
     unit: ''
     description: Wright's law - each doubling of the cumulative number built cuts the unit cost of everything manufactured
       (solar panels, radiators, structure, bus and racks, assuming a vertically integrated supply chain) to this fraction
-      (0.85 = 15 % cheaper). Later spacecraft, including replacements, are cheaper. 1 = no learning.
-    range: [0.8, 0.95]
+      (0.95 = 5 % cheaper). Later spacecraft, including replacements, are cheaper. 1 = no learning.
+    range: [0.9, 1.0]
   Launch_Learning_Rate:
     label: Launch learning rate
     bounds: [0.5, 1]
     unit: ''
     description: Each doubling of the cumulative number of launches cuts the launch price to this fraction. 1 = no
       learning.
-    range: [0.85, 1.0]
+    range: [0.9, 1.0]
   Learning_Floor:
     label: Learning floor
     bounds: [0, 1]
@@ -479,7 +468,7 @@ Market:
     unit: /yr
     description: Yearly fall in the GPU-hour price as hardware ages (applied smoothly each month); the starting price
       is set by cost-plus pricing.
-    range: [0.1, 0.3]
+    range: [0.0, 0.1]
   Utilisation:
     label: GPU utilisation
     bounds: [0, 1]
