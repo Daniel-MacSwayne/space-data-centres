@@ -832,6 +832,7 @@
   const detailsEl = document.getElementById('details');
   const detailsBody = document.getElementById('details-body');
   const detailsTitle = document.getElementById('details-title');
+  const detailsSub = document.getElementById('details-sub');
   const TARGET = () => CAT.target;
   const MINI = { margin: { l: 10, r: 10, t: 4, b: 30 }, paper_bgcolor: 'rgba(0,0,0,0)',
                  plot_bgcolor: 'rgba(0,0,0,0)', showlegend: false,
@@ -845,13 +846,19 @@
       detailsEl.hidden = false;
       plotEl.hidden = true;
     }
+    detailsSub.textContent = '';
   }
 
+  // A chart that fills the figure area (height is only a minimum)
   function miniChart(height) {
     const div = document.createElement('div');
-    div.className = 'mini-chart';
-    div.style.height = Math.round(Math.max(1.5 * height, 320)) + 'px';
+    div.className = 'fig';
+    div.style.minHeight = Math.round(Math.max(height, 300)) + 'px';
     return div;
+  }
+  function markActive(kind) {
+    document.querySelectorAll('#section-analysis button').forEach((b) =>
+      b.classList.toggle('active', (b.dataset.analysis || b.id) === kind));
   }
 
   // ------------------------------------------------------------------
@@ -891,7 +898,7 @@
   }
 
   const ANALYSES = {
-    summary: { title: 'Key numbers', run: async (index) => {
+    summary: { title: 'Key numbers', scroll: true, run: async (index) => {
       const v = (await getSample(index)).values;
     const keys = ['finance.space.breakeven_price', 'finance.ground.breakeven_price',
                   'finance.comparison.breakeven_ratio', 'finance.space.price', TARGET(),
@@ -988,7 +995,44 @@
         + `are the solar panels (${fmt(solar)} m² in total, half on each side); the white planes are the radiators `
         + `(${fmt(rad)} m², half on each side). Each plane is drawn as a square of its true area.</p>`);
     } },
-    values: { title: 'All values', run: async (index) => {
+    settings: { title: 'Sample settings', scroll: true, run: async (index) => {
+      const v = (await getSample(index)).values;
+      detailsBody.insertAdjacentHTML('beforeend', `<p class="hint">The inputs this sample drew, and where each sits in `
+        + `the range it was sampled from. Break-even price: <strong>${fmt(v['finance.space.breakeven_price'])} $/GPU-h</strong> `
+        + `in space, ${fmt(v['finance.ground.breakeven_price'])} $/GPU-h on the ground.</p>`);
+      const sampled = params.filter((p) => p.mode !== 'fixed'), fixed = params.filter((p) => p.mode === 'fixed');
+      const pos = (p, x) => {
+        if (p.mode === 'normal') return Math.min(1, Math.max(0, 0.5 + (x - p.mean) / (4 * p.sd)));
+        const t = (a) => (p.scale === 'log' ? Math.log(a) : a);
+        return Math.min(1, Math.max(0, (t(x) - t(p.min)) / (t(p.max) - t(p.min))));
+      };
+      const range = (p) => (p.mode === 'normal' ? `${fmt(p.mean)} ± ${fmt(p.sd)}` : `${fmt(p.min)} – ${fmt(p.max)}`
+        + (p.scale === 'log' ? ' (log)' : ''));
+      const rows = (list, withBar) => list.map((p) => {
+        const x = v[p.name];
+        const bar = withBar ? `<td class="pos"><span class="track"><span class="mark" style="left:${(100 * pos(p, x)).toFixed(1)}%"></span></span></td>` : '';
+        return `<tr><td class="in">${label(p.name)}${unitHTML(p.name)}</td><td class="num">${fmt(x)}</td>`
+          + `${bar}<td class="rng">${withBar ? range(p) : ''}</td></tr>`;
+      }).join('');
+      const head = (title, list) => {
+        const groups = new Map();
+        for (const p of list) {
+          const g = groupLabel(p.name.split('.').slice(0, -1).join('.'));
+          if (!groups.has(g)) groups.set(g, []);
+          groups.get(g).push(p);
+        }
+        return groups;
+      };
+      let html = '<table class="settings"><thead><tr><th>Sampled input</th><th class="num">This sample</th>'
+        + '<th>Low ← → high</th><th class="rng">Sampled from</th></tr></thead>';
+      for (const [g, list] of head('', sampled)) html += `<tbody><tr class="grp"><td colspan="4">${g}</td></tr>${rows(list, true)}</tbody>`;
+      html += '</table>';
+      detailsBody.insertAdjacentHTML('beforeend', html);
+      const d = collapsible('detail:fixed-inputs', `Fixed inputs (${fixed.length})`, 'folder');
+      d.insertAdjacentHTML('beforeend', `<table class="settings">${rows(fixed, false)}</table>`);
+      detailsBody.append(d);
+    } },
+    values: { title: 'All values', scroll: true, run: async (index) => {
       const v = (await getSample(index)).values;
     const nodes = new Map();
     for (const name of Object.keys(VARS)) {
@@ -1058,13 +1102,16 @@
 
   async function showAnalysis(kind) {
     lastAnalysis = kind;
+    markActive(kind);
     const index = await ensureSample();
     const a = ANALYSES[kind];
-    openDetails(`${a.title} · sample ${index}`);
+    openDetails(`${a.title}`);
+    detailsSub.textContent = `Sample ${index} · ${current.why}`;
     if (PHONE) openSettings(false);
     detailsBody.innerHTML = '';
-    detailsBody.insertAdjacentHTML('beforeend', `<p class="hint">Sample ${index} (${current.why}).</p>`);
+    detailsBody.classList.toggle('scroll', !!a.scroll);
     await a.run(index);
+    requestAnimationFrame(() => detailsBody.querySelectorAll('.fig').forEach((f) => f.data && Plotly.Plots.resize(f)));
   }
   const showSample = (index, why = 'clicked') => {
     setCurrent(index, why);
@@ -1073,7 +1120,10 @@
 
   async function showDrivers() {
     lastAnalysis = 'drivers';
-    openDetails('What drives the GPU-hour cost · all samples');
+    markActive('show-drivers');
+    openDetails('What drives the GPU-hour cost');
+    detailsSub.textContent = 'All valid samples';
+    detailsBody.classList.remove('scroll');
     const d = await py('drivers');
     detailsBody.innerHTML = '';
     if (!d.r2) { detailsBody.innerHTML = '<p class="hint">Not enough valid samples.</p>'; return; }
@@ -1098,6 +1148,7 @@
   document.getElementById('details-close').addEventListener('click', () => {
     detailsEl.hidden = true;
     plotEl.hidden = false;
+    markActive('');
     if (lastScatter && state.type === 'scatter') drawScatterWith(null);
     requestAnimationFrame(() => Plotly.Plots.resize(plotEl));
   });

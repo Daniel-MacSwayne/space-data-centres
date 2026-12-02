@@ -50,8 +50,9 @@
       <summary>Analysis</summary>
       <p class="hint" id="analysis-sample">Click a point on a scatter plot to pick a sample, or start from the best case.</p>
       <h2>One sample</h2>
-      <button id="analyse-cheapest" type="button" class="primary wide">Best case GPU-hour</button>
+      <button id="analyse-cheapest" type="button" class="wide">Best case GPU-hour</button>
       <button data-analysis="summary" type="button" class="wide">Key numbers</button>
+      <button data-analysis="settings" type="button" class="wide">Sample settings</button>
       <button data-analysis="breakdown" type="button" class="wide">GPU-hour cost breakdown</button>
       <button data-analysis="cash" type="button" class="wide">Cash position over time</button>
       <button data-analysis="sensitivity" type="button" class="wide">Sensitivity (each input ±10 %)</button>
@@ -91,7 +92,7 @@
       <div id="plot"></div>
       <section id="details" hidden>
         <header>
-          <h2 id="details-title">Sample</h2>
+          <div><h2 id="details-title">Sample</h2><p id="details-sub" class="hint"></p></div>
           <button id="details-close" type="button" title="Back to the plot">← Back to plot</button>
         </header>
         <div id="details-body"></div>
