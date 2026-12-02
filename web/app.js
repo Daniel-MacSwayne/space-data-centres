@@ -609,7 +609,7 @@
       lastRun = await py('Simulate_', overrides(), n, seed);
       sampleCache.clear(); sensCache.clear(); current = null;
       const note = document.getElementById('analysis-sample');
-      if (note) note.textContent = 'Click a point on a scatter plot to pick a sample, or start from the best case.';
+      if (note) note.textContent = 'Double-click a point on a scatter plot to pick a sample, or start from the best case.';
     } catch (err) {
       setStatus(`Simulation failed: ${err.message}`, true);
       return;
@@ -648,7 +648,8 @@
     }
     return a;
   };
-  const CONFIG = { responsive: true, displaylogo: false };
+  // Double-click is ours (opens a sample), not Plotly's zoom reset
+  const CONFIG = { responsive: true, displaylogo: false, doubleClick: false };
 
   let shownIndex = [];     // sample index behind each scatter point
   let lastScatter = null;
@@ -708,7 +709,11 @@
       st.title.font = { color: varColour(state.axes[a].name) };
       return st;
     };
-    if (is3D) layout.scene = { xaxis: style('x'), yaxis: style('y'), zaxis: style('z') };
+    // Turntable: dragging spins about the vertical axis and tilts, never rolls.
+    // uirevision keeps the camera where you left it when the points redraw.
+    if (is3D) layout.scene = { xaxis: style('x'), yaxis: style('y'), zaxis: style('z'),
+                               dragmode: 'turntable', uirevision: layout.uirevision,
+                               camera: { eye: { x: 1.6, y: 1.6, z: 0.9 } } };
     else { layout.xaxis = style('x'); layout.yaxis = style('y'); }
 
     // Ground reference on space finance plots
@@ -1156,11 +1161,18 @@
   function attachClick() {
     if (clickAttached || !plotEl.on) return;
     clickAttached = true;
+    // A sample opens on a double-click on its point (two clicks on the same
+    // point within 400 ms), so single clicks and drags only move the view
+    let last = { i: -1, t: 0 };
     plotEl.on('plotly_click', (e) => {
       if (state.type !== 'scatter') return;
       const pt = e.points.find((q) => q.curveNumber === 0);
       if (!pt) return;
       const i = pt.pointNumber ?? pt.pointIndex;
+      const now = performance.now();
+      const double = last.i === i && now - last.t < 400;
+      last = double ? { i: -1, t: 0 } : { i, t: now };
+      if (!double) return;
       // Redraw after Plotly has finished handling the click (3D needs this)
       setTimeout(() => { drawScatterWith(i); showSample(shownIndex[i]).catch(showError); }, 0);
     });
