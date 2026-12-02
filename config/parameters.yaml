@@ -396,10 +396,9 @@ economics:
     facility_cost:
       label: Facility cost
       unit: $/GW
-      description: Building, grid connection, power and cooling plant per GW of compute, excluding racks. A
-        complete 1 GW ground data centre costs about $35-80B; racks (Rack price x racks per GW) are about
-        $30-45B of that, leaving $5-35B for the facility.
-      range: [5.0e9, 35.0e9]
+      description: Building, grid connection and cooling plant per GW of compute (excluding racks). With the racks
+        ($30-45B per GW) a complete ground data centre costs about $40-60B per GW.
+      range: [8.0e9, 15.0e9]
     electricity_price:
       label: Electricity price
       unit: $/kWh
