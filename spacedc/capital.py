@@ -24,12 +24,13 @@ class SpaceCapital:
     compute: object = out('Spacecraft rack cost', '$',
                           'Racks, average per spacecraft built, after scale efficiency '
                           '(vertically integrated supply chain).')
-    launch: object = out('Spacecraft launch cost', '$', 'Average launch cost per spacecraft built.')
-    insurance: object = out('Spacecraft insurance cost', '$',
-                            'Insurance rate × (spacecraft + launch), paid once at launch.')
-    total: object = out('Spacecraft Cost', '$',
-                        'Average cost to produce, launch and insure one spacecraft, after scale '
-                        'efficiency: hardware + racks + launch + insurance.')
+    spacecraft: object = out('Spacecraft Cost', '$',
+                             'What it costs to make one spacecraft: hardware + racks, average per '
+                             'spacecraft built, after scale efficiency. Excludes launch and operations.')
+    launch: object = out('Launch Cost per spacecraft', '$', 'Average launch cost per spacecraft built.')
+    total: object = out('Capital per spacecraft', '$',
+                        'Spacecraft Cost + Launch Cost: everything paid to put one in orbit, '
+                        'before operations.')
 
 
 @result
@@ -53,11 +54,12 @@ class Builder:
         self.launched = np.zeros(n)           # launches so far
         self.units = np.zeros(n)              # Σ learning factor over spacecraft built
         self.launch_units = np.zeros(n)       # Σ learning factor over launches
-        self.insurance = np.zeros(n)
+        self.manufacturing = np.zeros(n)
         self.launch_cost = np.zeros(n)
 
     def build(self, count):
-        """Capital spent this month on `count` new spacecraft (space)."""
+        """Cost of this month's `count` new spacecraft: manufacturing, launch, and
+        the one-off launch insurance premium (an operations cost)."""
         p, craft = self.p, self.craft
         f = p.economics.scale_efficiency
         launches = safe_divide(count, self.per_launch)
@@ -66,30 +68,34 @@ class Builder:
                  - cumulative_learning(self.built, f.manufacturing_learning_rate, f.learning_floor))
         launch_units = (cumulative_learning(self.launched + launches, f.launch_learning_rate, f.learning_floor)
                         - cumulative_learning(self.launched, f.launch_learning_rate, f.learning_floor))
-        hardware = craft.totals.cost * units                   # hardware + racks, learned
+        manufacturing = craft.totals.cost * units               # hardware + racks, after learning
         launch_cost = p.economics.unit_costs.launch_price * launch_units
-        insurance = p.economics.unit_costs.insurance_rate * (hardware + launch_cost)
 
         self.built += count
         self.launched += launches
         self.units += units
         self.launch_units += launch_units
+        self.manufacturing += manufacturing
         self.launch_cost += launch_cost
-        self.insurance += insurance
-        return hardware + launch_cost + insurance
+        return {'manufacturing': manufacturing, 'launch': launch_cost}, \
+            p.economics.operations.launch_insurance_rate * (manufacturing + launch_cost)
+
+    @property
+    def average_spacecraft_cost(self):
+        """Average manufacturing cost of the spacecraft built so far."""
+        return safe_divide(self.manufacturing, self.built)
 
     def summarise(self):
-        """Average capital per spacecraft built."""
+        """Averages per spacecraft built."""
         craft = self.craft
         f = safe_divide(self.units, self.built)
         hardware = craft.totals.hardware_cost * f
         racks = craft.compute.cost * f
         launch = safe_divide(self.launch_cost, self.built)
-        insurance = safe_divide(self.insurance, self.built)
         return SpaceCapital(manufacturing_factor=f,
                             launch_factor=safe_divide(self.launch_units, self.launched),
-                            hardware=hardware, compute=racks, launch=launch,
-                            insurance=insurance, total=hardware + racks + launch + insurance)
+                            hardware=hardware, compute=racks, spacecraft=hardware + racks,
+                            launch=launch, total=hardware + racks + launch)
 
 
 def ground_capital(craft, p):

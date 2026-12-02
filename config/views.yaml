@@ -85,6 +85,31 @@
       colour: economics.unit_costs.solar_per_m2
       log: xzc
 
+- group: Steady state
+  views:
+    - name: Steady-state cost per GPU-hour vs satellite lifetime
+      type: scatter
+      x: spacecraft.reliability.satellite_lifetime
+      y: steady_state.cost_per_gpu_hour
+      colour: economics.unit_costs.solar_per_m2
+      log: yc
+    - name: Steady-state vs simulated cost per GPU-hour
+      type: scatter
+      x: finance.space.cost_per_gpu_hour
+      y: steady_state.cost_per_gpu_hour
+      colour: spacecraft.reliability.satellite_lifetime
+      log: xy
+    - name: Steady-state space / ground cost ratio
+      type: histogram
+      x: steady_state.cost_ratio
+      log: x
+    - name: Satellites built per year vs constellation size
+      type: scatter
+      x: fleet.size
+      y: steady_state.replacements_per_year
+      colour: spacecraft.reliability.satellite_lifetime
+      log: xyc
+
 - group: Over time
   views:
     - name: Cash position per GW, space vs ground

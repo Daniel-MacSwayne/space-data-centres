@@ -9,7 +9,11 @@ from .core import flatten
 GROUP_LABELS = {
     'spacecraft.totals': 'Totals',
     'spacecraft.end_of_life': 'End of life',
-    'capital': 'Capital cost',
+    'capital': 'Spacecraft and launch cost',
+    'costs': 'Fleet costs',
+    'costs.space': 'Space',
+    'costs.ground': 'Ground',
+    'steady_state': 'Steady state',
     'capital.space': 'Space',
     'capital.ground': 'Ground',
     'finance': 'Lifetime finance',
@@ -24,11 +28,12 @@ GROUP_LABELS = {
 
 class Results:
     def __init__(self, params, config, spacecraft, launch, deployment, end_of_life, capital,
-                 finance, breakdown, history):
+                 finance, breakdown, history, costs=None, steady_state=None):
         self.params, self.config = params, config
         self.spacecraft, self.launch, self.capital = spacecraft, launch, capital
         self.deployment = deployment
         self.end_of_life = end_of_life
+        self.costs, self.steady_state = costs, steady_state
         self.finance, self.breakdown, self.history = finance, breakdown, history
         self._variables = None
 
@@ -57,7 +62,8 @@ class Results:
         for prefix, obj in [('spacecraft.', self.spacecraft), ('launch.', self.launch),
                             ('deployment.', self.deployment),
                             ('spacecraft.end_of_life.', self.end_of_life),
-                            ('capital.', self.capital), ('finance.', self.finance),
+                            ('capital.', self.capital), ('costs.', self.costs),
+                            ('finance.', self.finance), ('steady_state.', self.steady_state),
                             ('breakdown.', self.breakdown)]:
             for name, (value, meta) in flatten(obj, prefix).items():
                 if name in variables:

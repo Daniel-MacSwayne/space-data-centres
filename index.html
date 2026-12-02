@@ -142,6 +142,13 @@
         <h2>6. Over time</h2>
         <p>Monthly series kept for every sample (cash position, NPV to date, GPU-hours, running fraction, price) are shown as fan charts: the median and the 10–90 % and 25–75 % bands across samples, normalised per sample before the percentiles are taken.</p>
 
+        <h2>Operations, steady state and lifetime spread</h2>
+        <table class="eq">
+          <tr><td>\[o_m = \underbrace{r_L (C + C_\text{launch}) N_m}_{\text{launch insurance}} + \underbrace{\tfrac{r_I}{12} \bar C S_m}_{\text{in-orbit insurance}} + \underbrace{\tfrac{O}{12}\tfrac{P_c}{10^9} S_m}_{\text{ground control}}\]</td><td>Operations costs: a one-off launch insurance premium at rate \(r_L\), an annual in-orbit premium \(r_I\) on the Spacecraft Cost charged monthly, and ground control per GW, for the \(S_m\) satellites in service. Spacecraft Cost \(C\) is manufacturing only.</td><td><code>ground.space_costs</code></td></tr>
+          <tr><td>\[L_j = L\,(1 + \sigma z_j), \quad z_j \in \{-0.8,-0.4,0,0.4,0.8\}\]</td><td>Lifetime spread: each launch batch is split into five sub-batches with lifetimes spread evenly over \(L(1\pm\sigma)\), so a generation retires gradually.</td><td><code>operations.Ageing</code></td></tr>
+          <tr><td>\[E = \tfrac{1}{12}\sum_a s(a)\,q_s^{a}, \qquad c^\text{ss}_\text{GPUh} = \frac{C + C_\text{launch} + r_L(C + C_\text{launch}) + \text{monthly ops} \times 12E}{\sum_a s(a)\,\rho(a)\,H}\]</td><td>Steady state, once launches only replace retirements and losses: \(E\) years in service per satellite (\(s(a)\) the share not yet retired), satellites built per year = constellation size / \(E\), and cost per GPU-hour = one satellite's total cost of ownership / its lifetime GPU-hours.</td><td><code>steady.steady_state</code></td></tr>
+        </table>
+
         <h2>Simplifications</h2>
         <ul>
           <li>No eclipse; no residual value at end of life; capital is spent at month 0.</li>

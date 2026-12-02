@@ -10,7 +10,7 @@ import numpy as np
 
 from . import capital as capital_
 from . import deployment as deployment_
-from . import finance, ground, market, operations
+from . import finance, ground, market, operations, steady
 from .config import load_config, sample_parameters
 from .history import History
 from .launch import plan_launch
@@ -67,12 +67,15 @@ def _simulate(p, config, record=True):
         profile, mkt = market.get_market(p, month)
         in_service[month] = state.in_service
 
+        capital, launch_insurance = builder.build(state.launched)
         space_month = space.record_month(
-            month, capital=builder.build(state.launched), gpu_hours=state.gpu_hours,
+            month, capital=capital, gpu_hours=state.gpu_hours,
             price=mkt.gpu_hour_price, price_profile=profile,
-            costs=ground.space_costs(craft, p, state.in_service))
+            costs=ground.space_costs(craft, p, state.in_service, builder.average_spacecraft_cost,
+                                     launch_insurance))
         ground_month = earth.record_month(
-            month, capital=state.launched * ground_capital.total,
+            month, capital={'racks': state.launched * ground_capital.compute,
+                            'facility': state.launched * ground_capital.facility},
             gpu_hours=ground.ground_gpu_hours(craft, p, state.active),
             price=mkt.gpu_hour_price, price_profile=profile,
             costs=ground.ground_costs(craft, p, state.active))
@@ -89,11 +92,12 @@ def _simulate(p, config, record=True):
         params=p, config=config, spacecraft=craft, launch=launch, deployment=deploy,
         end_of_life=operations.end_of_life(ageing),
         capital=capital_.Capital(space=space_capital, ground=ground_capital),
+        costs=finance.Costs(space=finance.space_costs(space), ground=finance.ground_costs(earth)),
         finance=finance.Finance(space=space_life, ground=ground_life,
                                 comparison=finance.compare(space_life, ground_life)),
-        breakdown=finance.Breakdown(
-            space=finance.space_breakdown(craft, space_capital, space, deploy.built),
-            ground=finance.ground_breakdown(ground_capital, earth, deploy.built)),
+        breakdown=finance.Breakdown(space=finance.space_breakdown(craft, space),
+                                    ground=finance.ground_breakdown(earth)),
+        steady_state=steady.steady_state(ageing, craft, space_capital, ground_capital, launch, p),
         history=history,
     )
 

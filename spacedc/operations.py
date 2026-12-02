@@ -47,11 +47,29 @@ class Ageing:
         self.throttle_age = np.where(ln_q < 0, np.floor(np.nan_to_num(start, nan=np.inf)) + 1, np.inf)
         self.dark_age = np.where(ln_q < 0, np.ceil(np.nan_to_num(stop, nan=np.inf)), np.inf)
 
-        # Retirement: active fraction of age a is clip(L - a, 0, 1)
-        self.life_months = p.spacecraft.reliability.satellite_lifetime * 12
-        self.retire_age = np.ceil(self.life_months)              # first age with no service
-        self.last_age = self.retire_age - 1                      # last (maybe partial) month
-        self.last_fraction = self.life_months - self.last_age
+        # Retirement. Each batch retires gradually: satellites live the Satellite
+        # Lifetime ± spread, modelled as SPLIT equal sub-batches with lifetimes
+        # spread evenly over that range. A sub-batch with life L (months)
+        # serves clip(L - a, 0, 1) of month a.
+        rel = p.spacecraft.reliability
+        self.life_months = rel.satellite_lifetime * 12                 # nominal
+        offsets = (np.arange(self.SPLIT) + 0.5) / self.SPLIT * 2 - 1    # e.g. -0.8 … 0.8
+        spread = getattr(rel, 'lifetime_spread', 0.0)
+        self.lives = ((1 + offsets[:, None] * np.atleast_1d(spread)[None, :])
+                      * np.atleast_1d(self.life_months)[None, :])        # (SPLIT, n)
+        self.retire_ages = np.ceil(self.lives)                       # first age with no service
+        self.last_ages = self.retire_ages - 1                        # last (maybe partial) month
+        self.last_fractions = self.lives - self.last_ages
+
+    SPLIT = 5
+
+    def serving(self, age):
+        """Share of a batch still in its service life at this age (ignoring losses)."""
+        return np.clip(self.lives - age, 0, 1).mean(axis=0)
+
+    def not_retired_by(self, age):
+        """Share of a batch whose sub-batches retire after this age."""
+        return (self.retire_ages > age).mean(axis=0)
 
     def running_fraction(self, age):
         """Fraction of racks one spacecraft can power at this age."""
@@ -125,32 +143,32 @@ class Fleet:
             self.part_deg *= q_compute * a.q_degrade
 
 
-        # Cohorts starting to be throttled, or going dark (before they retire)
-        moving = np.where(a.throttle_age < a.retire_age, self.cohort(month, a.throttle_age), 0)
+        # Cohorts starting to be throttled, or going dark (the part not yet retired)
+        moving = self.cohort(month, a.throttle_age) * a.not_retired_by(a.throttle_age)
         moving = moving * q_compute ** np.nan_to_num(a.throttle_age, posinf=0)
         self.full -= moving
         into_part = np.where(a.dark_age > a.throttle_age, moving, 0)
         self.part += into_part
         self.part_deg += into_part * a.q_degrade ** np.nan_to_num(a.throttle_age, posinf=0)
 
-        dark = np.where((a.dark_age < a.retire_age) & (a.dark_age > a.throttle_age),
-                        self.cohort(month, a.dark_age), 0)
+        dark = np.where(a.dark_age > a.throttle_age,
+                        self.cohort(month, a.dark_age) * a.not_retired_by(a.dark_age), 0)
         dark = dark * q_compute ** np.nan_to_num(a.dark_age, posinf=0)
         self.part -= dark
         self.part_deg -= dark * a.q_degrade ** np.nan_to_num(a.dark_age, posinf=0)
 
-        # Retirement at the end of life
-        k = a.retire_age
-        gone = self.cohort(month, k)
-        self.count -= gone
-        self.craft -= gone * a.q_craft ** k
-        self.solar -= gone * (a.q_craft * a.q_degrade) ** k
-        in_full = k <= a.throttle_age
-        in_part = (k > a.throttle_age) & (k <= a.dark_age)
-        weight = gone * q_compute ** k
-        self.full -= np.where(in_full, weight, 0)
-        self.part -= np.where(in_part, weight, 0)
-        self.part_deg -= np.where(in_part, weight * a.q_degrade ** k, 0)
+        # Retirement at the end of life, one sub-batch at a time
+        for k in a.retire_ages:
+            gone = self.cohort(month, k) / a.SPLIT
+            self.count -= gone
+            self.craft -= gone * a.q_craft ** k
+            self.solar -= gone * (a.q_craft * a.q_degrade) ** k
+            in_full = k <= a.throttle_age
+            in_part = (k > a.throttle_age) & (k <= a.dark_age)
+            weight = gone * q_compute ** k
+            self.full -= np.where(in_full, weight, 0)
+            self.part -= np.where(in_part, weight, 0)
+            self.part_deg -= np.where(in_part, weight * a.q_degrade ** k, 0)
         tiny = 1e-9 * self.launched_total               # remove rounding noise
         for name in self.POOLS:
             pool = getattr(self, name)
@@ -168,14 +186,13 @@ class Fleet:
                                           np.where(a.needed > 0, a.needed, 1))
         count, craft, solar = self.count.copy(), self.craft.copy(), a.solar0 * self.solar
 
-        # The cohort in its last month only serves part of it
-        last = self.cohort(month, a.last_age)
-        short = last * (1 - a.last_fraction)
-        age = a.last_age
-        count -= short
-        craft -= short * a.q_craft ** age
-        solar -= short * a.solar0 * (a.q_craft * a.q_degrade) ** age
-        running -= short * q_compute ** age * a.running_fraction(age)
+        # Sub-batches in their last month only serve part of it
+        for age, fraction in zip(a.last_ages, a.last_fractions):
+            short = self.cohort(month, age) / a.SPLIT * (1 - fraction)
+            count -= short
+            craft -= short * a.q_craft ** age
+            solar -= short * a.solar0 * (a.q_craft * a.q_degrade) ** age
+            running -= short * q_compute ** age * a.running_fraction(age)
 
         running = np.maximum(running, 0)      # spacecraft-equivalents with every rack running
         return FleetMonth(
@@ -208,7 +225,7 @@ class EndOfLife:
 
 def end_of_life(ageing):
     """One spacecraft in its last month (read from the same ageing rules)."""
-    age = ageing.last_age
+    age = np.ceil(ageing.life_months) - 1      # nominal lifetime
     return EndOfLife(
         solar_power=ageing.solar0 * ageing.q_degrade ** age,
         running_fraction=ageing.running_fraction(age),

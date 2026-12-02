@@ -20,6 +20,7 @@ const FILES = [
   'spacedc/operations.py',
   'spacedc/results.py',
   'spacedc/simulation.py',
+  'spacedc/steady.py',
   'spacedc/web.py',
   'spacedc/spacecraft/__init__.py',
   'spacedc/spacecraft/bus.py',

@@ -55,10 +55,10 @@ LEGACY_INPUTS = {
     'diameter_fairing_': 'launch.fairing_diameter',
     'length_fairing_': 'launch.fairing_length',
     'packing_fairing_': 'launch.packing_fraction',
-    'fraction_insurance_': 'economics.unit_costs.insurance_rate',
+    'fraction_insurance_': 'economics.operations.launch_insurance_rate',
     'lifetime_years_': 'spacecraft.reliability.satellite_lifetime',
     'utilisation_': 'economics.market.utilisation',
-    'cost_operations_per_GW_year_': 'economics.unit_costs.operations_cost',
+    'cost_operations_per_GW_year_': 'economics.operations.operations_cost',
     'price_GPU_hour_': 'economics.market.gpu_hour_price',
     'decline_price_GPU_hour_per_year_': 'economics.market.price_decline',
     'discount_rate_': 'economics.market.discount_rate',
@@ -128,12 +128,12 @@ def test_design_matches_original_model():
 
 def test_capital_without_learning_matches_original_model():
     """With no learning, each spacecraft costs its hardware plus its share of a
-    launch, plus insurance - as in the original model."""
+    launch (insurance is now an operations cost), as in the original model."""
     V, at, r = legacy_and_new()
     fits = at(V['spacecraft_per_launch_']) >= 1
     built = r.value('deployment.built') > 0
-    ok, bad = close(at(V['capex_spacecraft_'])[fits & built],
-                    r.value('capital.space.total')[fits & built])
+    expected = at(V['cost_spacecraft_']) + at(V['cost_launch_'])
+    ok, bad = close(expected[fits & built], r.value('capital.space.total')[fits & built])
     assert ok, f'capital differs at {bad}'
 
 
@@ -178,6 +178,8 @@ def test_no_dynamics_gives_closed_form():
         'spacecraft.solar.degradation_per_year': zero,
         'spacecraft.compute.gpu_failure_rate': zero,
         'spacecraft.reliability.spacecraft_loss_rate': zero,
+        'economics.operations.launch_insurance_rate': zero,
+        'economics.operations.in_orbit_insurance_rate': zero,
         'economics.market.price_decline': zero,
         'economics.market.discount_rate': zero,
     })
@@ -187,11 +189,11 @@ def test_no_dynamics_gives_closed_form():
     # off at the deadline), from the recorded monthly fleet
     craft_months = r.history.series['fleet.in_service'].astype(float).sum(0)
     gpu_hours = v('spacecraft.compute.gpus') * 730 * v('economics.market.utilisation') * craft_months
-    running = v('economics.unit_costs.operations_cost') * v('spacecraft.compute.power') / 1e9 / 12 * craft_months
+    running = v('economics.operations.operations_cost') * v('spacecraft.compute.power') / 1e9 / 12 * craft_months
     expected = (v('finance.space.capital') + running) / gpu_hours
     assert close(expected[ok], v('finance.space.cost_per_gpu_hour')[ok], 1e-5)[0]
     # No discounting: NPV = revenue − running costs − capital, both conventions
-    npv = v('finance.space.revenue') - v('finance.space.running_costs') - v('finance.space.capital')
+    npv = v('finance.space.revenue') - v('finance.space.operations') - v('finance.space.capital')
     assert close(npv[ok], v('finance.space.npv')[ok], 1e-9)[0]
     assert close(npv[ok], v('finance.space.npv_yearly')[ok], 1e-9)[0]
 
@@ -199,9 +201,9 @@ def test_no_dynamics_gives_closed_form():
 def test_breakdown_adds_up():
     r = run(n=2000, seed=5)
     ok = r.valid
-    for site, parts in [('space', ['compute', 'solar', 'thermal', 'structure', 'bus',
-                                   'launch', 'insurance', 'operations']),
-                        ('ground', ['compute', 'facility', 'electricity', 'operations'])]:
+    for site, parts in [('space', ['compute', 'solar', 'thermal', 'structure', 'bus', 'launch',
+                                   'launch_insurance', 'in_orbit_insurance', 'ground_control']),
+                        ('ground', ['compute', 'facility', 'electricity', 'ground_control'])]:
         total = sum(r.value(f'breakdown.{site}.{k}') for k in parts)
         assert close(total[ok], r.value(f'finance.{site}.cost_per_gpu_hour')[ok], 1e-9)[0]
 
@@ -282,7 +284,7 @@ def test_fleet_loop_matches_cohort_by_cohort():
     for m in months:                       # brute force: every cohort, every month
         for c in range(m + 1):
             a = m - c
-            active = np.clip(g.life_months - a, 0, 1)
+            active = g.serving(a)
             n_c = launched[c]
             in_service[m] += n_c * g.q_craft ** a * active
             hours[m] += (n_c * (g.q_craft * g.q_gpu) ** a * g.running_fraction(a)
@@ -293,3 +295,21 @@ def test_fleet_loop_matches_cohort_by_cohort():
         scale = np.abs(ref[:, ok]).max(0)                  # series stored as float32
         assert np.all(np.abs(got - ref[:, ok]) <= 1e-6 * scale), name
     assert close(hours.sum(0)[ok], r.value('finance.space.gpu_hours')[ok], 1e-7)[0]
+
+
+def test_steady_state_matches_long_run():
+    """Once the constellation is full, the simulation's cost per GPU-hour in a
+    late window approaches the steady-state figure."""
+    r = run(n=300, seed=12, overrides={
+        'fleet.size': {'value': 200}, 'spacecraft.reliability.satellite_lifetime': {'value': 4},
+        'economics.scale_efficiency.manufacturing_learning_rate': {'value': 1.0},
+        'economics.scale_efficiency.launch_learning_rate': {'value': 1.0},
+        'deployment.launches_start': {'value': 1000}, 'deployment.launches_max': {'value': 1000}})
+    ok = r.valid
+    h = r.history.series
+    window = slice(12 * 10, 12 * 26)     # after the build-up; four whole 4-year replacement waves
+    cost = (h['space.capital'][window].astype(float).sum(0)
+            + h['space.operations'][window].astype(float).sum(0))
+    hours = h['fleet.gpu_hours'][window].astype(float).sum(0)
+    ratio = (cost / hours)[ok] / r.value('steady_state.cost_per_gpu_hour')[ok]
+    assert np.all(np.abs(ratio - 1) < 0.05), ratio.min()

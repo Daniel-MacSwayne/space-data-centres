@@ -855,7 +855,9 @@
     detailsBody.innerHTML = '';
 
     // Key numbers
-    const keys = [TARGET(), 'finance.space.npv', 'finance.space.payback', 'finance.comparison.cost_ratio',
+    const keys = [TARGET(), 'steady_state.cost_per_gpu_hour', 'finance.comparison.cost_ratio',
+                  'capital.space.spacecraft', 'steady_state.lifecycle_cost', 'finance.space.npv',
+                  'finance.space.payback',
                   ...AXES.map((a) => state.axes[a].name).filter(Boolean)];
     const dl = document.createElement('dl');
     dl.className = 'plotted';
@@ -869,9 +871,12 @@
         + 'cost (no racks, or too heavy for one launch).</p>');
     } else {
       // Where the cost comes from
-      const parts = ['compute', 'solar', 'thermal', 'structure', 'bus', 'launch', 'insurance', 'operations']
+      const parts = ['compute', 'solar', 'thermal', 'structure', 'bus', 'launch', 'launch_insurance',
+                     'in_orbit_insurance', 'ground_control']
         .map((k) => ({ k, v: v[`breakdown.space.${k}`] })).sort((a, b) => a.v - b.v);
-      const names = { compute: 'Compute (racks)', solar: 'Solar panels', thermal: 'Radiators' };
+      const names = { compute: 'Racks', solar: 'Solar panels', thermal: 'Radiators',
+                      launch_insurance: 'Launch insurance', in_orbit_insurance: 'In-orbit insurance',
+                      ground_control: 'Ground control' };
       detailsBody.insertAdjacentHTML('beforeend', '<h3>Where the GPU-hour cost comes from</h3>'
         + `<p class="hint">Space ${fmt(v[TARGET()])} $/GPU-h · ground ${fmt(v['finance.ground.cost_per_gpu_hour'])} $/GPU-h</p>`);
       const c1 = miniChart(230);
