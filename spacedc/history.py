@@ -24,7 +24,8 @@ class History:
         self.n_months, self.n = n_months, n_samples
 
     def record(self, month, **records):
-        """records: {'fleet': FleetMonth, 'space': FinanceMonth, ...}"""
+        """records: {'fleet': FleetMonth, ...} for one month, or month=None
+        with records holding whole series (months × samples)."""
         for group, rec in records.items():
             for f in fields(rec):
                 name = f'{group}.{f.name}'
@@ -34,7 +35,10 @@ class History:
                     if group == 'ground':
                         meta['label'] = meta['label'] + ' (ground)'
                     self.meta_[name] = meta
-                self.series[name][month] = getattr(rec, f.name)
+                if month is None:
+                    self.series[name][:] = np.broadcast_to(getattr(rec, f.name), (self.n_months, self.n))
+                else:
+                    self.series[name][month] = getattr(rec, f.name)
 
     @property
     def names(self):

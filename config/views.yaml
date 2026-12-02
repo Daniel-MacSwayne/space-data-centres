@@ -8,6 +8,38 @@
 #
 # Normalisers (default none = fleet total): spacecraft, kg, capital, GW, launch, rack, GPU, GPU_hour, solar_m2
 
+- group: Break-even price (the main result)
+  views:
+    - name: Break-even price vs spacecraft cost per GW
+      type: scatter
+      x: spacecraft.totals.cost
+      per_x: GW
+      y: finance.space.breakeven_price
+      colour: spacecraft.reliability.satellite_lifetime
+      log: xy
+    - name: Break-even price, space / ground
+      type: histogram
+      x: finance.comparison.breakeven_ratio
+      log: x
+    - name: Break-even price, space vs ground
+      type: scatter
+      x: finance.ground.breakeven_price
+      y: finance.space.breakeven_price
+      colour: spacecraft.reliability.satellite_lifetime
+      log: xy
+    - name: Break-even price vs satellite lifetime
+      type: scatter
+      x: spacecraft.reliability.satellite_lifetime
+      y: finance.space.breakeven_price
+      colour: economics.unit_costs.solar_per_m2
+      log: yc
+    - name: Break-even price vs fleet size
+      type: scatter
+      x: fleet.size
+      y: finance.space.breakeven_price
+      colour: economics.scale_efficiency.manufacturing_learning_rate
+      log: xy
+
 - group: GPU-hour cost drivers
   views:
     - name: GPU-hour cost vs spacecraft cost per GW

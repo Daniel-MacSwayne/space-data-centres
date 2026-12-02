@@ -7,6 +7,11 @@ Costs are kept in two kinds:
               insurance, ground control (and electricity on the ground)
 Total cost of ownership = capital + operations, over the simulation.
 
+Pricing is cost-plus: the loop records costs and GPU-hours; at the end the
+break-even price is found (NPV is linear in price), and the GPU-hour price is
+set to break-even × the sell price multiple. Revenue, cash, NPV and payback
+follow from that price, so every valid sample makes a profit.
+
 Two discounting conventions are reported:
   monthly  revenue and operations discounted at the end of each month,
            capital at the start of its launch month
@@ -26,7 +31,7 @@ from .core import out, result, safe_divide
 class Lifetime:
     gpu_hours: object = out('Lifetime GPU-hours', 'GPU-h',
                             'GPU-hours sold by the fleet over the simulation.', basis='fleet')
-    revenue: object = out('Lifetime revenue', '$', 'GPU-hours × market price, summed.', basis='fleet')
+    revenue: object = out('Lifetime revenue', '$', 'GPU-hours × GPU-hour price, summed.', basis='fleet')
     capital: object = out('Fleet Capital', '$',
                           'Making and launching every spacecraft built (racks and facility on the ground).',
                           basis='fleet')
@@ -39,7 +44,8 @@ class Lifetime:
                                     'Total cost of ownership / lifetime GPU-hours. The main target.',
                                     basis='intensive')
     npv: object = out('NPV (monthly discounting)', '$',
-                      'Discounted net cash, including capital as each spacecraft launches.', basis='fleet')
+                      'Discounted net cash, including capital as each spacecraft launches. '
+                      '≥ 0 by construction (cost-plus pricing).', basis='fleet')
     npv_yearly: object = out('NPV (yearly discounting)', '$',
                              'Yearly net cash discounted at year ends; capital at the start of its year.',
                              basis='fleet')
@@ -47,20 +53,23 @@ class Lifetime:
     payback: object = out('Payback time', 'yr',
                           'From the first launch until cumulative cash turns positive. NaN if never.',
                           basis='intensive')
-    breakeven_price: object = out('Break-even GPU-hour price (monthly)', '$/GPU-h',
-                                  'Starting price (falling at the market rate) for NPV = 0, monthly discounting.',
+    breakeven_price: object = out('Break-even GPU-hour price', '$/GPU-h',
+                                  'Price for new hardware (each satellite\'s price then falls with its age) '
+                                  'at which NPV = 0, monthly discounting. The key result: the lowest price '
+                                  'that pays for everything.',
                                   basis='intensive')
     breakeven_price_yearly: object = out('Break-even GPU-hour price (yearly)', '$/GPU-h',
                                          'As above with yearly discounting.', basis='intensive')
-    customer_price: object = out('Customer GPU-hour price', '$/GPU-h',
-                                 'Break-even price (monthly) / (1 − profit margin).', basis='intensive')
+    price: object = out('GPU-hour price', '$/GPU-h',
+                        'Sell price for new hardware = break-even × sell price multiple (cost-plus).',
+                        basis='intensive')
 
 
 @result
 class FinanceMonth:
     capital: object = out('Capital this month', '$',
                           'Making and launching this month\'s spacecraft.', basis='fleet')
-    revenue: object = out('Revenue', '$', 'GPU-hours sold × this month\'s market price.', basis='fleet')
+    revenue: object = out('Revenue', '$', 'GPU-hours sold × this month\'s GPU-hour price.', basis='fleet')
     operations: object = out('Operations cost', '$',
                              'Insurance and ground control (and electricity on the ground).', basis='fleet')
     net_cash: object = out('Net cash flow', '$', 'Revenue − operations − capital.', basis='fleet')
@@ -70,84 +79,80 @@ class FinanceMonth:
 
 
 class Ledger:
-    """Running totals of one site's cash flows (space or ground), per sample."""
+    """One site's costs and GPU-hours (space or ground), month by month.
 
-    def __init__(self, n, discount_rate):
+    Revenue is not known until the end (cost-plus pricing), so the monthly
+    series are kept and settled in `settle`.
+    """
+
+    def __init__(self, n_months, n, discount_rate):
         self.i = discount_rate
-        zero = lambda: np.zeros(n)            # noqa: E731
-        self.capital, self.revenue, self.operations, self.hours = zero(), zero(), zero(), zero()
+        self.months = np.arange(n_months)
+        shape = (n_months, n)
+        self.capital, self.operations = np.zeros(shape), np.zeros(shape)
+        self.hours, self.priced = np.zeros(shape), np.zeros(shape)   # priced: × price relative to new
         self.items = {}                        # every capital and operations item, summed
-        self.pv_capital, self.pv_operations, self.pv_revenue, self.pv_priced = zero(), zero(), zero(), zero()
-        self.cash = zero()
-        self.payback_months = np.full(n, np.nan)
-        self.year = 0
-        self.this_year = {k: zero() for k in ('capital', 'operations', 'revenue', 'priced')}
-        self.yearly = {k: zero() for k in ('capital', 'operations', 'revenue', 'priced')}
 
-    def record_month(self, month, capital, gpu_hours, price, price_profile, costs):
-        """capital, costs: {item: amount this month}"""
+    def record_month(self, month, capital, gpu_hours, priced_hours, costs):
+        """capital, costs: {item: amount this month}; priced_hours: GPU-hours ×
+        each satellite's price relative to new hardware (falls with age)."""
         for name, value in {**capital, **costs}.items():
             self.items[name] = self.items.get(name, 0.0) + value
-        capital = sum(capital.values())
-        operations = sum(costs.values())
-        revenue = gpu_hours * price
-        net = revenue - operations - capital
+        self.capital[month] = sum(capital.values())
+        self.operations[month] = sum(costs.values())
+        self.hours[month] = gpu_hours
+        self.priced[month] = priced_hours
 
-        self.capital += capital
-        self.operations += operations
-        self.revenue += revenue
-        self.hours += gpu_hours
+    def _discount(self):
+        m = self.months[:, None]
+        return (1 + self.i) ** (-(m + 1) / 12), (1 + self.i) ** (-m / 12)   # end, start of month
 
-        end = (1 + self.i) ** (-(month + 1) / 12)       # end of month
-        start = (1 + self.i) ** (-month / 12)           # start of month: capital
-        self.pv_capital += capital * start
-        self.pv_operations += operations * end
-        self.pv_revenue += revenue * end
-        self.pv_priced += gpu_hours * price_profile * end
+    def breakeven(self):
+        """Starting price that makes NPV zero (NPV is linear in price)."""
+        end, start = self._discount()
+        pv_costs = (self.capital * start).sum(0) + (self.operations * end).sum(0)
+        return safe_divide(pv_costs, (self.priced * end).sum(0))
 
-        # Payback: first time cumulative cash turns ≥ 0
-        before = self.cash.copy()
-        self.cash += net
-        turned = np.isnan(self.payback_months) & (before < 0) & (self.cash >= 0)
-        self.payback_months = np.where(
-            turned, month + np.clip(safe_divide(-before, self.cash - before), 0, 1),
-            self.payback_months)
+    def settle(self, multiple):
+        """Set the price (break-even × multiple); return lifetime results and
+        the monthly finance series."""
+        end, start = self._discount()
+        breakeven = self.breakeven()
+        price = breakeven * multiple
+        revenue = price * self.priced
+        net = revenue - self.operations - self.capital
+        discounted = revenue * end - self.operations * end - self.capital * start
+        cash = np.cumsum(net, axis=0)
+
+        # Payback: first month cumulative cash turns ≥ 0 (interpolated)
+        positive = cash >= 0
+        first = np.argmax(positive, axis=0)
+        cols = np.arange(cash.shape[1])
+        before = np.where(first > 0, cash[np.maximum(first - 1, 0), cols], 0)
+        fraction = np.clip(safe_divide(-before, cash[first, cols] - before), 0, 1)
+        payback = np.where(positive.any(axis=0) & (first > 0), (first + fraction) / 12, np.nan)
 
         # Yearly convention
-        for key, value in (('capital', capital), ('operations', operations), ('revenue', revenue),
-                           ('priced', gpu_hours * price_profile)):
-            self.this_year[key] += value
-        if (month + 1) % 12 == 0:
-            self.close_year()
+        starts = np.arange(0, len(self.months), 12)
+        years = np.arange(len(starts))[:, None]
+        y_end, y_start = (1 + self.i) ** -(years + 1), (1 + self.i) ** -years
+        yearly = lambda x: np.add.reduceat(x, starts, axis=0)            # noqa: E731
+        y_costs = (yearly(self.capital) * y_start).sum(0) + (yearly(self.operations) * y_end).sum(0)
+        y_priced = (yearly(self.priced) * y_end).sum(0)
 
-        return FinanceMonth(capital=capital, revenue=revenue, operations=operations,
-                            net_cash=net, cash=self.cash.copy(),
-                            npv=self.pv_revenue - self.pv_operations - self.pv_capital)
-
-    def close_year(self):
-        end, start = (1 + self.i) ** -(self.year + 1), (1 + self.i) ** -self.year
-        for key, value in self.this_year.items():
-            self.yearly[key] += value * (start if key == 'capital' else end)
-            self.this_year[key] = np.zeros_like(value)
-        self.year += 1
-
-    def summarise(self, profit_margin):
-        if any(np.any(v) for v in self.this_year.values()):      # partial final year
-            self.close_year()
-        tco = self.capital + self.operations
-        breakeven = safe_divide(self.pv_capital + self.pv_operations, self.pv_priced)
-        y = self.yearly
-        return Lifetime(
-            gpu_hours=self.hours, revenue=self.revenue, capital=self.capital,
-            operations=self.operations, tco=tco, cost_per_gpu_hour=safe_divide(tco, self.hours),
-            npv=self.pv_revenue - self.pv_operations - self.pv_capital,
-            npv_yearly=y['revenue'] - y['operations'] - y['capital'],
-            roi=safe_divide(self.revenue, tco),
-            payback=self.payback_months / 12,
-            breakeven_price=breakeven,
-            breakeven_price_yearly=safe_divide(y['capital'] + y['operations'], y['priced']),
-            customer_price=breakeven / (1 - profit_margin),
+        capital, operations, hours = self.capital.sum(0), self.operations.sum(0), self.hours.sum(0)
+        tco = capital + operations
+        lifetime = Lifetime(
+            gpu_hours=hours, revenue=revenue.sum(0), capital=capital, operations=operations,
+            tco=tco, cost_per_gpu_hour=safe_divide(tco, hours),
+            npv=discounted.sum(0), npv_yearly=price * y_priced - y_costs,
+            roi=safe_divide(revenue.sum(0), tco), payback=payback,
+            breakeven_price=breakeven, breakeven_price_yearly=safe_divide(y_costs, y_priced),
+            price=price,
         )
+        monthly = FinanceMonth(capital=self.capital, revenue=revenue, operations=self.operations,
+                               net_cash=net, cash=cash, npv=np.cumsum(discounted, axis=0))
+        return lifetime, monthly, price
 
 
 # ---------------------------------------------------------------------------
@@ -217,7 +222,7 @@ class GroundBreakdown:
 def space_breakdown(craft, ledger):
     """Each cost item / fleet GPU-hours; the items sum to the cost per GPU-hour.
     Manufacturing is split into parts in proportion to their first-unit cost."""
-    h = ledger.hours
+    h = ledger.hours.sum(0)
     i = ledger.items
     share = lambda part: safe_divide(part, craft.totals.cost)          # noqa: E731
     mfg = safe_divide(i['manufacturing'], h)
@@ -233,7 +238,7 @@ def space_breakdown(craft, ledger):
 
 
 def ground_breakdown(ledger):
-    h = ledger.hours
+    h = ledger.hours.sum(0)
     i = ledger.items
     return GroundBreakdown(compute=safe_divide(i['racks'], h), facility=safe_divide(i['facility'], h),
                            electricity=safe_divide(i['electricity'], h),

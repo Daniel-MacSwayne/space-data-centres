@@ -59,10 +59,8 @@ LEGACY_INPUTS = {
     'lifetime_years_': 'spacecraft.reliability.satellite_lifetime',
     'utilisation_': 'economics.market.utilisation',
     'cost_operations_per_GW_year_': 'economics.operations.operations_cost',
-    'price_GPU_hour_': 'economics.market.gpu_hour_price',
     'decline_price_GPU_hour_per_year_': 'economics.market.price_decline',
     'discount_rate_': 'economics.market.discount_rate',
-    'margin_profit_': 'economics.market.profit_margin',
     'cost_facility_ground_per_GW_': 'economics.ground.facility_cost',
     'price_electricity_ground_per_kWh_': 'economics.ground.electricity_price',
     'PUE_ground_': 'economics.ground.pue',
@@ -208,27 +206,23 @@ def test_breakdown_adds_up():
         assert close(total[ok], r.value(f'finance.{site}.cost_per_gpu_hour')[ok], 1e-9)[0]
 
 
-def test_breakeven_price_gives_zero_npv():
-    """Re-running with the market price set to the break-even price gives NPV 0."""
-    r = run(n=200, seed=6)
+def test_cost_plus_pricing():
+    """Selling at exactly break-even gives NPV = 0; any multiple above 1 gives
+    a profit, so every valid sample has NPV ≥ 0."""
+    r = run(n=300, seed=6, overrides={'economics.market.price_multiple': {'value': 1.0}})
     ok = r.valid
-    price = r.value('finance.space.breakeven_price')
-    p = r.params
-    p.economics.market.gpu_hour_price = price            # same samples, new price
-    from spacedc.simulation import simulate as sim
-    r2 = sim(p, r.config)
-    npv = r2.value('finance.space.npv')[ok]
-    assert np.all(np.abs(npv) < 1e-6 * r2.value('capital.space.total')[ok])
-    # Yearly convention too
-    p.economics.market.gpu_hour_price = r.value('finance.space.breakeven_price_yearly')
-    r3 = sim(p, r.config)
-    npv_y = r3.value('finance.space.npv_yearly')[ok]
-    assert np.all(np.abs(npv_y) < 1e-6 * r3.value('capital.space.total')[ok])
+    npv, capital = r.value('finance.space.npv')[ok], r.value('finance.space.capital')[ok]
+    assert np.all(np.abs(npv) < 1e-6 * capital)
+    assert close(r.value('finance.space.price')[ok], r.value('finance.space.breakeven_price')[ok])[0]
+    r = run(n=300, seed=6)
+    ok = r.valid
+    assert np.all(r.value('finance.space.npv')[ok] >= 0)
+    assert np.all(r.value('finance.ground.npv')[ok] >= 0)
 
 
 def test_fixing_one_parameter_keeps_other_samples():
     a = run(n=50, seed=9)
-    b = run(n=50, seed=9, overrides={'economics.market.gpu_hour_price': {'value': 8.0}})
+    b = run(n=50, seed=9, overrides={'economics.market.price_multiple': {'value': 1.2}})
     assert np.array_equal(a.value('spacecraft.solar.area'), b.value('spacecraft.solar.area'))
     assert np.array_equal(a.value('spacecraft.reliability.satellite_lifetime'), b.value('spacecraft.reliability.satellite_lifetime'))
 

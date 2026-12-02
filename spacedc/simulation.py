@@ -51,8 +51,8 @@ def _simulate(p, config, record=True):
     ageing = operations.Ageing(craft, p)
     fleet = operations.Fleet(ageing, n_months, p.n)
     builder = capital_.Builder(craft, launch, p)
-    space = finance.Ledger(p.n, p.economics.market.discount_rate)
-    earth = finance.Ledger(p.n, p.economics.market.discount_rate)
+    space = finance.Ledger(n_months, p.n, p.economics.market.discount_rate)
+    earth = finance.Ledger(n_months, p.n, p.economics.market.discount_rate)
     history = History(n_months, p.n) if record else None
     in_service = np.zeros((n_months, p.n))
 
@@ -63,31 +63,35 @@ def _simulate(p, config, record=True):
 
     # ---- Monthly time steps ----
     for month in range(n_months):
-        state = fleet.step(month, launch_rule)          # age, retire, launch
-        profile, mkt = market.get_market(p, month)
+        state, priced_space, priced_ground = fleet.step(month, launch_rule)   # age, retire, launch
         in_service[month] = state.in_service
 
         capital, launch_insurance = builder.build(state.launched)
-        space_month = space.record_month(
-            month, capital=capital, gpu_hours=state.gpu_hours,
-            price=mkt.gpu_hour_price, price_profile=profile,
+        space.record_month(
+            month, capital=capital, gpu_hours=state.gpu_hours, priced_hours=priced_space,
             costs=ground.space_costs(craft, p, state.in_service, builder.average_spacecraft_cost,
                                      launch_insurance))
-        ground_month = earth.record_month(
+        earth.record_month(
             month, capital={'racks': state.launched * ground_capital.compute,
                             'facility': state.launched * ground_capital.facility},
-            gpu_hours=ground.ground_gpu_hours(craft, p, state.active),
-            price=mkt.gpu_hour_price, price_profile=profile,
+            gpu_hours=ground.ground_gpu_hours(craft, p, state.active), priced_hours=priced_ground,
             costs=ground.ground_costs(craft, p, state.active))
 
         if record:
-            history.record(month, fleet=state, market=mkt, space=space_month, ground=ground_month)
+            history.record(month, fleet=state)
+
+    # ---- Pricing: cost-plus, now that every cost is known ----
+    multiple = p.economics.market.price_multiple
+    space_life, space_months, space_price = space.settle(multiple)
+    ground_life, ground_months, _ = earth.settle(multiple)
+    if record:
+        average_price = finance.safe_divide(space_months.revenue, space.hours)
+        history.record(None, market=market.MarketMonth(gpu_hour_price=average_price),
+                       space=space_months, ground=ground_months)
 
     # ---- Results ----
     deploy = deployment_.summarise(fleet.launches, in_service, launch.spacecraft_per_launch, p)
     space_capital = builder.summarise()
-    space_life = space.summarise(p.economics.market.profit_margin)
-    ground_life = earth.summarise(p.economics.market.profit_margin)
     return Results(
         params=p, config=config, spacecraft=craft, launch=launch, deployment=deploy,
         end_of_life=operations.end_of_life(ageing),

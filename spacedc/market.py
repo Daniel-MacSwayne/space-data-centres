@@ -1,15 +1,14 @@
-"""Market conditions each month (deterministic for now; stochastic later)."""
-from dataclasses import dataclass
+"""Market: the GPU-hour price.
 
+Cost-plus pricing sets the price for new hardware at the end of the run. Each
+satellite's price then falls with its own age (older GPUs earn less), at the
+yearly price decline; see operations.Ageing.q_price.
+"""
 from .core import out, result
 
 
 @result
 class MarketMonth:
-    gpu_hour_price: object = out('Market GPU-hour price', '$/GPU-h',
-                                 'Falls smoothly at the yearly price decline.', basis='intensive')
-
-
-def get_market(p, month):
-    profile = (1 - p.economics.market.price_decline) ** (month / 12)
-    return profile, MarketMonth(gpu_hour_price=p.economics.market.gpu_hour_price * profile)
+    gpu_hour_price: object = out('Average GPU-hour price', '$/GPU-h',
+                                 'Revenue / GPU-hours this month, across satellites of every age.',
+                                 basis='intensive')

@@ -855,9 +855,10 @@
     detailsBody.innerHTML = '';
 
     // Key numbers
-    const keys = [TARGET(), 'steady_state.cost_per_gpu_hour', 'finance.comparison.cost_ratio',
-                  'capital.space.spacecraft', 'steady_state.lifecycle_cost', 'finance.space.npv',
-                  'finance.space.payback',
+    const keys = ['finance.space.breakeven_price', 'finance.ground.breakeven_price',
+                  'finance.comparison.breakeven_ratio', 'finance.space.price', TARGET(),
+                  'steady_state.cost_per_gpu_hour', 'capital.space.spacecraft',
+                  'steady_state.lifecycle_cost', 'finance.space.npv', 'finance.space.payback',
                   ...AXES.map((a) => state.axes[a].name).filter(Boolean)];
     const dl = document.createElement('dl');
     dl.className = 'plotted';

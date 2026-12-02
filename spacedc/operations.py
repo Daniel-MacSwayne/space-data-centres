@@ -37,6 +37,9 @@ class Ageing:
         self.q_degrade = (1 - p.spacecraft.solar.degradation_per_year) ** (1 / 12)
         self.q_gpu = (1 - p.spacecraft.compute.gpu_failure_rate) ** (1 / 12)
         self.q_craft = (1 - p.spacecraft.reliability.spacecraft_loss_rate) ** (1 / 12)
+        # GPU-hour price falls with the hardware's age (new hardware sells at the
+        # new-hardware price): price relative to new = q_price^age
+        self.q_price = (1 - p.economics.market.price_decline) ** (1 / 12)
 
         # Age when racks start to be throttled (solar < overhead + racks), and
         # when nothing can run (solar ≤ overhead). inf if never.
@@ -111,9 +114,13 @@ class Fleet:
       part_deg  Σ N · (q_craft · q_gpu · q_degrade)^a
     Throttled cohorts run (solar0 · q_degrade^a − overhead) / needed of their
     racks, so their GPU-hours follow from `part` and `part_deg`.
+
+    Each compute pool also has a price-weighted twin (suffix _p) that decays by
+    the age-based price factor too, giving GPU-hours × price relative to new.
     """
 
-    POOLS = ('count', 'craft', 'solar', 'full', 'part', 'part_deg')
+    POOLS = ('count', 'count_p', 'craft', 'solar',
+             'full', 'part', 'part_deg', 'full_p', 'part_p', 'part_deg_p')
 
     def __init__(self, ageing, n_months, n):
         self.g = ageing
@@ -132,43 +139,47 @@ class Fleet:
     def step(self, month, launch_rule):
         """Age the fleet one month, retire, launch (launch_rule decides how
         many from the spacecraft still in service), and return what the fleet
-        does this month."""
+        does this month, plus its price-weighted GPU-hours (space, ground)."""
         a = self.g
-        q_compute = a.q_craft * a.q_gpu
+        qc = a.q_craft * a.q_gpu                  # compute survival per month
+        flavours = (('', 1.0), ('_p', a.q_price))   # plain, and weighted by price
         if month > 0:                             # everything already in orbit ages
+            self.count_p *= a.q_price
             self.craft *= a.q_craft
             self.solar *= a.q_craft * a.q_degrade
-            self.full *= q_compute
-            self.part *= q_compute
-            self.part_deg *= q_compute * a.q_degrade
-
+            for f, x in flavours:
+                for name, q in (('full', qc), ('part', qc), ('part_deg', qc * a.q_degrade)):
+                    getattr(self, name + f)[:] *= q * x
 
         # Cohorts starting to be throttled, or going dark (the part not yet retired)
+        t, d = np.nan_to_num(a.throttle_age, posinf=0), np.nan_to_num(a.dark_age, posinf=0)
         moving = self.cohort(month, a.throttle_age) * a.not_retired_by(a.throttle_age)
-        moving = moving * q_compute ** np.nan_to_num(a.throttle_age, posinf=0)
-        self.full -= moving
-        into_part = np.where(a.dark_age > a.throttle_age, moving, 0)
-        self.part += into_part
-        self.part_deg += into_part * a.q_degrade ** np.nan_to_num(a.throttle_age, posinf=0)
-
         dark = np.where(a.dark_age > a.throttle_age,
                         self.cohort(month, a.dark_age) * a.not_retired_by(a.dark_age), 0)
-        dark = dark * q_compute ** np.nan_to_num(a.dark_age, posinf=0)
-        self.part -= dark
-        self.part_deg -= dark * a.q_degrade ** np.nan_to_num(a.dark_age, posinf=0)
+        for f, x in flavours:
+            m = moving * (qc * x) ** t
+            getattr(self, 'full' + f)[:] -= m
+            into = np.where(a.dark_age > a.throttle_age, m, 0)
+            getattr(self, 'part' + f)[:] += into
+            getattr(self, 'part_deg' + f)[:] += into * a.q_degrade ** t
+            k = dark * (qc * x) ** d
+            getattr(self, 'part' + f)[:] -= k
+            getattr(self, 'part_deg' + f)[:] -= k * a.q_degrade ** d
 
         # Retirement at the end of life, one sub-batch at a time
         for k in a.retire_ages:
             gone = self.cohort(month, k) / a.SPLIT
             self.count -= gone
+            self.count_p -= gone * a.q_price ** k
             self.craft -= gone * a.q_craft ** k
             self.solar -= gone * (a.q_craft * a.q_degrade) ** k
             in_full = k <= a.throttle_age
             in_part = (k > a.throttle_age) & (k <= a.dark_age)
-            weight = gone * q_compute ** k
-            self.full -= np.where(in_full, weight, 0)
-            self.part -= np.where(in_part, weight, 0)
-            self.part_deg -= np.where(in_part, weight * a.q_degrade ** k, 0)
+            for f, x in flavours:
+                weight = gone * (qc * x) ** k
+                getattr(self, 'full' + f)[:] -= np.where(in_full, weight, 0)
+                getattr(self, 'part' + f)[:] -= np.where(in_part, weight, 0)
+                getattr(self, 'part_deg' + f)[:] -= np.where(in_part, weight * a.q_degrade ** k, 0)
         tiny = 1e-9 * self.launched_total               # remove rounding noise
         for name in self.POOLS:
             pool = getattr(self, name)
@@ -178,31 +189,39 @@ class Fleet:
         new = launch_rule(month, self.craft.copy())     # spacecraft still in service
         self.launches[month] = new
         self.launched_total += new
-        for name in ('count', 'craft', 'solar', 'full'):
+        for name in ('count', 'count_p', 'craft', 'solar', 'full', 'full_p'):
             getattr(self, name)[:] += new
 
-        # This month's totals
-        running = self.full + safe_divide(a.solar0 * self.part_deg - a.overhead * self.part,
-                                          np.where(a.needed > 0, a.needed, 1))
-        count, craft, solar = self.count.copy(), self.craft.copy(), a.solar0 * self.solar
+        # This month's totals (running = spacecraft-equivalents with every rack running)
+        needed = np.where(a.needed > 0, a.needed, 1)
+        running = {f: getattr(self, 'full' + f)
+                   + safe_divide(a.solar0 * getattr(self, 'part_deg' + f)
+                                 - a.overhead * getattr(self, 'part' + f), needed)
+                   for f, _ in flavours}
+        count, count_p = self.count.copy(), self.count_p.copy()
+        craft, solar = self.craft.copy(), a.solar0 * self.solar
 
         # Sub-batches in their last month only serve part of it
         for age, fraction in zip(a.last_ages, a.last_fractions):
             short = self.cohort(month, age) / a.SPLIT * (1 - fraction)
             count -= short
+            count_p -= short * a.q_price ** age
             craft -= short * a.q_craft ** age
             solar -= short * a.solar0 * (a.q_craft * a.q_degrade) ** age
-            running -= short * q_compute ** age * a.running_fraction(age)
+            for f, x in flavours:
+                running[f] = running[f] - short * (qc * x) ** age * a.running_fraction(age)
 
-        running = np.maximum(running, 0)      # spacecraft-equivalents with every rack running
-        return FleetMonth(
+        run_, run_p = np.maximum(running[''], 0), np.maximum(running['_p'], 0)
+        state = FleetMonth(
             launched=new, launched_total=self.launched_total.copy(),
             in_service=np.maximum(craft, 0), solar_power=np.maximum(solar, 0),
-            gpus_running=running * a.gpus,
-            compute_power=running * a.compute_power,
-            gpu_hours=running * a.gpu_hours_full,
+            gpus_running=run_ * a.gpus,
+            compute_power=run_ * a.compute_power,
+            gpu_hours=run_ * a.gpu_hours_full,
             active=np.maximum(count, 0),
         )
+        # GPU-hours × price relative to new hardware, for space and the ground
+        return state, run_p * a.gpu_hours_full, np.maximum(count_p, 0) * a.gpu_hours_full
 
 
 # ---------------------------------------------------------------------------
