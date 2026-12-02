@@ -1,7 +1,5 @@
-"""Model tests: the design matches the original model exactly, and the
-monthly finance reduces to simple closed forms when nothing changes over time."""
-import runpy
-from functools import lru_cache
+"""Model tests: the design and the monthly finance reduce to simple closed
+forms when nothing changes over time."""
 from pathlib import Path
 
 import numpy as np
@@ -12,95 +10,8 @@ from spacedc.economics import Learning_Curve_
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# Original variable -> input
-LEGACY_INPUTS = {
-    'flux_sun_': 'Environment.Solar_Flux',
-    'flux_earth_IR_': 'Environment.Earth_IR_Flux',
-    'albedo_earth_': 'Environment.Earth_Albedo',
-    'albedo_terminator_factor_': 'Environment.Albedo_Terminator_Factor',
-    'area_solar_': 'Spacecraft.Solar_Panels.Area',
-    'efficiency_solar_': 'Spacecraft.Solar_Panels.Efficiency',
-    'degradation_solar_per_year_': 'Spacecraft.Solar_Panels.Degradation_Per_Year',
-    'mass_solar_per_m2_': 'Spacecraft.Solar_Panels.Mass_Per_M2',
-    'cost_solar_per_m2_': 'Spacecraft.Solar_Panels.Cost_Per_M2',
-    'margin_radiator_': 'Spacecraft.Thermal_System.Radiators.Margin',
-    'temp_radiator_C_': 'Spacecraft.Thermal_System.Radiators.Temperature',
-    'faces_radiator_': 'Spacecraft.Thermal_System.Radiators.Faces',
-    'emissivity_radiator_': 'Spacecraft.Thermal_System.Radiators.Emissivity',
-    'absorptivity_solar_radiator_': 'Spacecraft.Thermal_System.Radiators.Solar_Absorptivity',
-    'view_factor_earth_': 'Spacecraft.Thermal_System.Radiators.Earth_View_Factor',
-    'mass_radiator_per_m2_': 'Spacecraft.Thermal_System.Radiators.Mass_Per_M2',
-    'cost_radiator_per_m2_': 'Spacecraft.Thermal_System.Radiators.Cost_Per_M2',
-    'delta_temp_exchanger_K_': 'Spacecraft.Thermal_System.Cooling_Loop.Exchanger_Delta_T',
-    'fraction_pump_power_': 'Spacecraft.Thermal_System.Cooling_Loop.Pump_Power_Fraction',
-    'fraction_carnot_': 'Spacecraft.Thermal_System.Cooling_Loop.Carnot_Fraction',
-    'power_rack_': 'Spacecraft.Compute_Racks.Rack.Power',
-    'GPUs_per_rack_': 'Spacecraft.Compute_Racks.Rack.GPUs',
-    'memory_GPU_rack_TB_': 'Spacecraft.Compute_Racks.Rack.GPU_Memory',
-    'memory_CPU_rack_TB_': 'Spacecraft.Compute_Racks.Rack.CPU_Memory',
-    'temp_rack_C_': 'Spacecraft.Compute_Racks.Rack.Coolant_Temperature',
-    'mass_rack_': 'Spacecraft.Compute_Racks.Rack.Mass',
-    'height_rack_': 'Spacecraft.Compute_Racks.Rack.Height',
-    'width_rack_': 'Spacecraft.Compute_Racks.Rack.Width',
-    'depth_rack_': 'Spacecraft.Compute_Racks.Rack.Depth',
-    'price_per_rack_': 'Spacecraft.Compute_Racks.Rack.Price',
-    'failure_GPU_per_year_space_': 'Spacecraft.Compute_Racks.Rack.GPU_Failure_Rate',
-    'power_overhead_': 'Spacecraft.Bus.Overhead_Power',
-    'mass_bus_': 'Spacecraft.Bus.Mass',
-    'cost_bus_per_kg_': 'Spacecraft.Bus.Cost_Per_Kg',
-    'fraction_structure_': 'Spacecraft.Structure.Mass_Fraction',
-    'cost_structure_per_kg_': 'Spacecraft.Structure.Cost_Per_Kg',
-    'price_per_launch_': 'Launch_Vehicle.Price',
-    'payload_per_launch_': 'Launch_Vehicle.Payload',
-    'diameter_fairing_': 'Launch_Vehicle.Fairing_Diameter',
-    'length_fairing_': 'Launch_Vehicle.Fairing_Length',
-    'packing_fairing_': 'Launch_Vehicle.Packing_Fraction',
-    'fraction_insurance_': 'Operations.Launch_Insurance_Rate',
-    'lifetime_years_': 'Spacecraft.Reliability.Target_Lifetime',
-    'utilisation_': 'Market.Utilisation',
-    'cost_operations_per_GW_year_': 'Operations.Ground_Control_Cost',
-    'decline_price_GPU_hour_per_year_': 'Market.Price_Decline',
-    'discount_rate_': 'Market.Discount_Rate',
-    'cost_facility_ground_per_GW_': 'Ground_Data_Centre.Facility_Cost',
-    'price_electricity_ground_per_kWh_': 'Ground_Data_Centre.Electricity_Price',
-    'PUE_ground_': 'Ground_Data_Centre.PUE',
-}
-
-# Original result -> result (must match exactly)
-LEGACY_DESIGN = {
-    'number_racks_': 'Spacecraft.Compute_Racks.Count',
-    'power_compute_': 'Spacecraft.Compute_Racks.Power',
-    'fraction_cooling_power_': 'Spacecraft.Thermal_System.Cooling_Loop.Power_Fraction',
-    'power_radiator_per_m2_': 'Spacecraft.Thermal_System.Radiators.Net_Per_M2',
-    'area_radiator_': 'Spacecraft.Thermal_System.Radiators.Area',
-    'mass_spacecraft_': 'Spacecraft.Mass',
-    'cost_spacecraft_': 'Spacecraft.Cost',
-    'cost_spacecraft_hardware_': 'Spacecraft.Hardware_Cost',
-    'spacecraft_per_launch_': 'Launch_Vehicle.Spacecraft_Per_Launch',
-    'cost_launch_': 'Launch_Vehicle.Price_Share',
-}
-
-
 def Run_(n, seed, overrides=None, record=True):
     return Simulation_(Config_.Load_().With_(overrides).Sample_(n=n, seed=seed), Record=record).Run_()
-
-
-@lru_cache()
-def Legacy_And_New_(k=2000):
-    """Run the original model, then the new model on the same inputs."""
-    legacy = runpy.run_path(str(ROOT / 'legacy' / 'ai_data_centres.py'))
-    V, N = legacy['V_'], legacy['N_SAMPLES_']
-    index = np.random.default_rng(3).choice(N, k, replace=False)
-    at = lambda a: np.broadcast_to(a, (N,))[index].astype(float)          # noqa: E731
-
-    config = Config_.Load_()
-    values = dict(config.Sample_(n=k, seed=0).Flat)
-    values.update({new: at(V[old]) for old, new in LEGACY_INPUTS.items()})
-    # The original model was one spacecraft with no learning
-    values['Fleet.Size'] = np.ones(k)
-    values['Scale_Efficiency.Manufacturing_Learning_Rate'] = np.ones(k)
-    values['Scale_Efficiency.Launch_Learning_Rate'] = np.ones(k)
-    return V, at, Simulation_(Inputs_.From_Values_(config, values, k)).Run_()
 
 
 def Close_(a, b, rtol=1e-9):
@@ -111,29 +22,46 @@ def Close_(a, b, rtol=1e-9):
     return ok.all(), np.flatnonzero(~ok)[:5]
 
 
-def test_design_matches_original_model():
-    V, at, r = Legacy_And_New_()
-    for old, new in LEGACY_DESIGN.items():
-        ok, bad = Close_(at(V[old]), r.Value_(new))
-        assert ok, f'{new} differs from {old} at samples {bad}'
+def No_Learning_(n=2000, seed=3):
+    """One spacecraft per sample, no learning: costs are first-unit costs."""
+    one = {'value': 1.0}
+    return Run_(n, seed, {'Fleet.Size': one, 'Scale_Efficiency.Manufacturing_Learning_Rate': one,
+                          'Scale_Efficiency.Launch_Learning_Rate': one})
 
 
-def test_capital_without_learning_matches_original_model():
+def test_compute_uses_all_the_power():
+    """Compute is continuous (a custom rack is built to fit), so racks +
+    cooling + bus overhead use exactly the solar power, and all of it
+    becomes heat."""
+    r = Run_(2000, 3)
+    v = r.Value_
+    solar = v('Spacecraft.Solar_Panels.Power')
+    cooling = v('Spacecraft.Thermal_System.Cooling_Loop.Power_Fraction')
+    overhead = v('Spacecraft.Bus.Overhead_Power')
+    assert Close_(overhead, v('Spacecraft.Bus.Overhead_Fraction') * solar)[0]
+    assert Close_(v('Spacecraft.Compute_Racks.Power') * (1 + cooling) + overhead, solar)[0]
+    assert Close_(v('Spacecraft.Compute_Racks.Heat_Load'), solar)[0]
+    assert Close_(v('Spacecraft.Compute_Racks.Power'),
+                  v('Spacecraft.Compute_Racks.Count') * v('Spacecraft.Compute_Racks.Rack.Power'))[0]
+
+
+def test_capital_without_learning():
     """With no learning, each spacecraft costs its hardware plus its share of a
-    launch (insurance is an operations cost), as in the original model."""
-    V, at, r = Legacy_And_New_()
-    fits = at(V['spacecraft_per_launch_']) >= 1
-    built = r.Value_('Fleet.Built') > 0
-    expected = at(V['cost_spacecraft_']) + at(V['cost_launch_'])
-    ok, bad = Close_(expected[fits & built], r.Value_('Fleet.Capital.Total')[fits & built])
-    assert ok, f'capital differs at {bad}'
+    launch (insurance is an operations cost)."""
+    r = No_Learning_()
+    v = r.Value_
+    ok = r.Valid & (v('Fleet.Built') > 0)
+    expected = v('Spacecraft.Cost') + v('Launch_Vehicle.Price_Share')
+    assert Close_(expected[ok], v('Fleet.Capital.Total')[ok])[0]
 
 
-def test_ground_capital_matches_original_model():
-    V, at, r = Legacy_And_New_()
-    expected = at(V['capex_ground_per_GW_']) * at(V['power_compute_']) / 1e9
-    ok, bad = Close_(expected, r.Value_('Ground_Data_Centre.Capital.Total'))
-    assert ok, f'ground capital differs at {bad}'
+def test_ground_capital_without_learning():
+    r = No_Learning_()
+    v = r.Value_
+    ok = r.Valid & (v('Fleet.Built') > 0)
+    expected = (v('Spacecraft.Compute_Racks.Cost')
+                + v('Ground_Data_Centre.Facility_Cost') * v('Spacecraft.Compute_Racks.Power') / 1e9)
+    assert Close_(expected[ok], v('Ground_Data_Centre.Capital.Total')[ok])[0]
 
 
 def test_learning_factor_matches_exact_sum():

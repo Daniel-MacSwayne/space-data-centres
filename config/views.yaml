@@ -8,138 +8,68 @@
 #
 # Normalisers (default none = fleet total): spacecraft, kg, capital, GW, launch, rack, GPU, GPU_hour, solar_m2
 
-- group: Break-even price (the main result)
+- group: The answer
   views:
-    - name: Break-even price vs spacecraft cost per GW
-      type: scatter
-      x: Scale_Efficiency.Initial_Spacecraft_Cost
-      per_x: GW
-      y: Fleet.Finance.Breakeven_Price
-      colour: Spacecraft.Reliability.Target_Lifetime
-      log: xy
-    - name: Break-even price, space / ground
-      type: histogram
-      x: Comparison.Breakeven_Ratio
-      log: x
-    - name: Break-even price, space vs ground
+    - name: Can space beat the ground? Break-even price, space vs ground
       type: scatter
       x: Ground_Data_Centre.Finance.Breakeven_Price
       y: Fleet.Finance.Breakeven_Price
-      colour: Spacecraft.Reliability.Target_Lifetime
-      log: xy
-    - name: Break-even price vs satellite lifetime
-      type: scatter
-      x: Spacecraft.Reliability.Target_Lifetime
-      y: Fleet.Finance.Breakeven_Price
       colour: Spacecraft.Solar_Panels.Cost_Per_M2
-      log: yc
-    - name: Break-even price vs fleet size
-      type: scatter
-      x: Fleet.Size
-      y: Fleet.Finance.Breakeven_Price
-      colour: Scale_Efficiency.Manufacturing_Learning_Rate
-      log: xy
+      log: xyc
+    - name: How far apart? Break-even price, space / ground
+      type: histogram
+      x: Comparison.Breakeven_Ratio
+      log: x
 
-- group: GPU-hour cost drivers
+- group: What drives the space price
   views:
-    - name: GPU-hour cost vs spacecraft cost per GW
-      type: scatter
-      x: Scale_Efficiency.Initial_Spacecraft_Cost
-      per_x: GW
-      y: Fleet.Finance.Cost_Per_GPU_Hour
-      colour: Spacecraft.Reliability.Target_Lifetime
-      log: xy
-    - name: GPU-hour cost vs lifetime
-      type: scatter
-      x: Spacecraft.Reliability.Target_Lifetime
-      y: Fleet.Finance.Cost_Per_GPU_Hour
-      colour: Spacecraft.Solar_Panels.Area
-      log: yc
-    - name: GPU-hour cost vs fleet size
-      type: scatter
-      x: Fleet.Size
-      y: Fleet.Finance.Cost_Per_GPU_Hour
-      colour: Scale_Efficiency.Manufacturing_Learning_Rate
-      log: xy
-    - name: GPU-hour cost vs spacecraft size
-      type: scatter
-      x: Spacecraft.Compute_Racks.Power
-      y: Fleet.Finance.Cost_Per_GPU_Hour
-      colour: Spacecraft.Reliability.Target_Lifetime
-      log: xy
-    - name: GPU-hour cost vs solar panel cost
+    - name: Solar panel cost (the biggest driver)
       type: scatter
       x: Spacecraft.Solar_Panels.Cost_Per_M2
-      y: Fleet.Finance.Cost_Per_GPU_Hour
-      colour: Spacecraft.Reliability.Target_Lifetime
+      y: Fleet.Finance.Breakeven_Price
+      colour: Spacecraft.Solar_Panels.Efficiency
       log: xy
-    - name: GPU-hour cost vs bus cost
-      type: scatter
-      x: Spacecraft.Bus.Cost_Per_Kg
-      y: Fleet.Finance.Cost_Per_GPU_Hour
-      colour: Spacecraft.Reliability.Target_Lifetime
-      log: xy
-    - name: GPU-hour cost vs solar panel efficiency
-      type: scatter
-      x: Spacecraft.Solar_Panels.Efficiency
-      y: Fleet.Finance.Cost_Per_GPU_Hour
-      colour: Spacecraft.Reliability.Target_Lifetime
-      log: y
-    - name: GPU-hour cost vs GPU utilisation
-      type: scatter
-      x: Market.Utilisation
-      y: Fleet.Finance.Cost_Per_GPU_Hour
-      colour: Spacecraft.Reliability.Target_Lifetime
-      log: y
-    - name: GPU-hour cost vs radiator temperature
-      type: scatter
-      x: Spacecraft.Thermal_System.Radiators.Temperature
-      y: Fleet.Finance.Cost_Per_GPU_Hour
-      colour: Spacecraft.Thermal_System.Cooling_Loop.Power_Fraction
-      log: y
-    - name: GPU-hour cost vs launch price
+    - name: Launch price (barely matters)
       type: scatter
       x: Launch_Vehicle.Price
-      y: Fleet.Finance.Cost_Per_GPU_Hour
-      colour: Spacecraft.Reliability.Target_Lifetime
-      log: xy
-    - name: Solar share of GPU-hour cost
-      type: scatter
-      x: Fleet.Breakdown.Solar_Panels
-      y: Fleet.Finance.Cost_Per_GPU_Hour
-      colour: Spacecraft.Reliability.Target_Lifetime
-      log: xy
-    - name: "3D: solar area & lifetime → GPU-hour cost"
-      type: scatter
-      x: Spacecraft.Solar_Panels.Area
-      y: Spacecraft.Reliability.Target_Lifetime
-      z: Fleet.Finance.Cost_Per_GPU_Hour
+      y: Fleet.Finance.Breakeven_Price
       colour: Spacecraft.Solar_Panels.Cost_Per_M2
-      log: xzc
-
-- group: Steady state
-  views:
-    - name: Steady-state cost per GPU-hour vs satellite lifetime
+      log: xyc
+    - name: Satellite lifetime, coloured by GPU failure rate
       type: scatter
       x: Spacecraft.Reliability.Target_Lifetime
-      y: Steady_State.Cost_Per_GPU_Hour
-      colour: Spacecraft.Solar_Panels.Cost_Per_M2
-      log: yc
-    - name: Steady-state vs simulated cost per GPU-hour
+      y: Fleet.Finance.Breakeven_Price
+      colour: Spacecraft.Compute_Racks.Rack.GPU_Failure_Rate
+      log: y
+    - name: "3D: solar cost × launch price → break-even"
       type: scatter
-      x: Fleet.Finance.Cost_Per_GPU_Hour
-      y: Steady_State.Cost_Per_GPU_Hour
-      colour: Spacecraft.Reliability.Target_Lifetime
-      log: xy
-    - name: Steady-state space / ground cost ratio
-      type: histogram
-      x: Steady_State.Cost_Ratio
-      log: x
-    - name: Satellites built per year vs constellation size
+      x: Spacecraft.Solar_Panels.Cost_Per_M2
+      y: Launch_Vehicle.Price
+      z: Fleet.Finance.Breakeven_Price
+      colour: Comparison.Breakeven_Ratio
+      log: xyzc
+
+- group: Scale
+  views:
+    - name: Satellite size (solar power per satellite)
+      type: scatter
+      x: Spacecraft.Solar_Panels.Power
+      per_x: spacecraft
+      y: Fleet.Finance.Breakeven_Price
+      colour: Spacecraft.Bus.Mass
+      log: xyc
+    - name: Fleet size, coloured by manufacturing scale factor
       type: scatter
       x: Fleet.Size
-      y: Steady_State.Replacements_Per_Year
-      colour: Spacecraft.Reliability.Target_Lifetime
+      y: Fleet.Finance.Breakeven_Price
+      colour: Scale_Efficiency.Manufacturing_Factor
+      log: xy
+    - name: Many small or few large? Fleet size vs satellite size
+      type: scatter
+      x: Spacecraft.Solar_Panels.Power
+      per_x: spacecraft
+      y: Fleet.Size
+      colour: Fleet.Finance.Breakeven_Price
       log: xyc
 
 - group: Over time
@@ -149,67 +79,7 @@
       series: Fleet.Finance.Cash
       compare: Ground_Data_Centre.Finance.Cash
       per: GW
-    - name: NPV to date per GW, space vs ground
-      type: fan
-      series: Fleet.Finance.NPV
-      compare: Ground_Data_Centre.Finance.NPV
-      per: GW
-    - name: Cash position per $ of capital
-      type: fan
-      series: Fleet.Finance.Cash
-      per: capital
+      yearly: true
     - name: Spacecraft in service
       type: fan
       series: Fleet.In_Service
-    - name: GPU-hours sold per month per GW
-      type: fan
-      series: Fleet.GPU_Hours
-      per: GW
-
-- group: Histograms
-  views:
-    - name: Fleet capital cost
-      type: histogram
-      x: Fleet.Finance.Capital
-      log: x
-    - name: Cost per GPU-hour, space
-      type: histogram
-      x: Fleet.Finance.Cost_Per_GPU_Hour
-      log: x
-    - name: Space / ground cost ratio
-      type: histogram
-      x: Comparison.Cost_Ratio
-      log: x
-    - name: NPV per GW, space
-      type: histogram
-      x: Fleet.Finance.NPV
-      per_x: GW
-    - name: Payback time, space
-      type: histogram
-      x: Fleet.Finance.Payback
-    - name: Capital cost per kg
-      type: histogram
-      x: Fleet.Finance.Capital
-      per_x: kg
-      log: x
-
-- group: Components
-  views:
-    - name: Solar panels - mass vs power
-      type: scatter
-      x: Spacecraft.Solar_Panels.Mass
-      y: Spacecraft.Solar_Panels.Power
-      colour: Spacecraft.Solar_Panels.Efficiency
-      log: xy
-    - name: Radiators - mass vs heat rejected
-      type: scatter
-      x: Spacecraft.Thermal_System.Radiators.Mass
-      y: Spacecraft.Compute_Racks.Heat_Load
-      colour: Spacecraft.Thermal_System.Radiators.Temperature
-      log: xy
-    - name: Compute power vs spacecraft mass
-      type: scatter
-      x: Spacecraft.Mass
-      y: Spacecraft.Compute_Racks.Power
-      colour: Spacecraft.Compute_Racks.Count
-      log: xyc

@@ -327,20 +327,19 @@ Spacecraft:
         website_folder: Economics.Unit_Costs
   Bus:
     label: Bus
-    Overhead_Power:
-      label: Overhead power
-      basis: spacecraft
-      unit: W
-      description: Fixed power for avionics, attitude control, comms and heaters. Its heat is rejected by the radiators
-        without a heat pump.
-      range: [1000, 20000]
-      scale: log
+    Overhead_Fraction:
+      label: Bus power overhead
+      unit: ''
+      description: Share of the solar power used by avionics, attitude control, comms and heaters. Its heat is rejected
+        by the radiators without a heat pump.
+      range: [0.01, 0.02]
     Mass:
       label: Bus mass
       basis: spacecraft
       unit: kg
-      description: Fixed bus mass - avionics, attitude control, propulsion, comms.
-      range: [1000, 10000]
+      description: Mass of the bus (avionics, propulsion, attitude control, comms), the same whatever the spacecraft's
+        size.
+      range: [100, 1000]
       scale: log
     Cost_Per_Kg:
       label: Bus cost

@@ -51,6 +51,7 @@ class Lifecycle_(Component_):
         ln_q = np.log(self.Q_Degrade)
         start = np.log((self.Overhead + self.Needed) / self.Solar_Power_BOL) / ln_q
         stop = np.log(self.Overhead / self.Solar_Power_BOL) / ln_q
+        start = np.maximum(start, 0)        # compute sized to the full BOL power: throttled from month 1
         self.Throttle_Age = np.where(ln_q < 0, np.floor(np.nan_to_num(start, nan=np.inf)) + 1, np.inf)
         self.Dark_Age = np.where(ln_q < 0, np.ceil(np.nan_to_num(stop, nan=np.inf)), np.inf)
 

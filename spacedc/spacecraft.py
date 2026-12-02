@@ -163,7 +163,9 @@ class Rack_(Part_):
 
 
 class Compute_Racks_(Part_):
-    """As many whole racks as the solar power can run."""
+    """Compute sized to the solar power. The rack inputs describe one standard
+    rack; a custom one is assumed to be built to fit, so the count is
+    continuous (1.75 racks' worth is fine) and no power is wasted."""
     Children = ('Rack',)
 
     def __init__(self, Inputs, Spacecraft):
@@ -175,12 +177,12 @@ class Compute_Racks_(Part_):
         """(Solar − overhead) / (1 + cooling fraction)."""
         s = self.Spacecraft
         cooling = s.Thermal_System.Cooling_Loop.Power_Fraction
-        return np.maximum(s.Solar_Panels.Power - s.Bus.Overhead_Power, 0) / (1 + cooling)
+        return (s.Solar_Panels.Power - s.Bus.Overhead_Power) / (1 + cooling)
 
-    @Output_('Racks', '')
+    @Output_("Racks' worth of compute", '')
     def Count(self):
-        """Whole racks the solar power can run."""
-        return np.floor(self.Available_Power / self.Rack.Power)
+        """Compute the solar power can run, in standard racks."""
+        return self.Available_Power / self.Rack.Power
 
     @Output_('Compute power, BOL', 'W')
     def Power(self):
@@ -229,7 +231,13 @@ class Compute_Racks_(Part_):
 
 
 class Bus_(Part_):
-    """Avionics, attitude control, propulsion and comms: fixed mass and power."""
+    """Avionics, attitude control, propulsion and comms: a fixed mass, and a
+    share of the solar power."""
+
+    @Value_
+    def Overhead_Power(self):
+        """Overhead fraction × solar power."""
+        return self.Overhead_Fraction * self.Spacecraft.Solar_Panels.Power
 
     @Value_
     def Cost(self):
