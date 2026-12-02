@@ -94,7 +94,7 @@ website:
       per: spacecraft
       label: Average launch cost per spacecraft
       description: Total launch cost per spacecraft built, after scale efficiency.
-  order: [Environment, Spacecraft, Launch_Vehicle, Deployment, Fleet, Economics.Unit_Costs, Economics.Operations,
+  order: [Environment, Spacecraft, Launch_Vehicle, Fleet, Economics.Unit_Costs, Economics.Operations,
     Economics.Scale_Efficiency, Economics.Market, Economics.Ground]
 
 Simulation:
@@ -421,6 +421,7 @@ Launch_Vehicle:
 
 Deployment:
   label: Deployment
+  website_folder: Fleet
   Launches_Start:
     label: Launch rate at start
     unit: /month
@@ -441,7 +442,7 @@ Deployment:
     bounds: [0, .inf]
 
 Fleet:
-  label: Fleet
+  label: Fleet deployment
   Size:
     label: Fleet size
     bounds: [1, .inf]
