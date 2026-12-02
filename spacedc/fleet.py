@@ -311,8 +311,9 @@ class Fleet_(Component_):
         """Most spacecraft in service in any month."""
         return self.In_Service_History.max(0)
 
-    @Output_('Time to full constellation', 'yr', Basis='intensive')
-    def Time_To_Full(self):
-        """From the first launch until the fleet size is reached (within 1 %). NaN if never."""
-        full = self.In_Service_History >= 0.99 * self.Size
+    @Output_('Time to 90 % constellation', 'yr', Basis='intensive')
+    def Time_To_90_Percent(self):
+        """From the first launch until 90 % of the fleet size is in service (the fleet
+        often levels off just below full, as replacements catch up). NaN if never."""
+        full = self.In_Service_History >= 0.9 * self.Size
         return np.where(full.any(axis=0), np.argmax(full, axis=0) / 12, np.nan)

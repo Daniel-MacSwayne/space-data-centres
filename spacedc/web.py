@@ -33,7 +33,7 @@ class Explorer_:
         inputs = sorted(self.Config.Model_Parameters.values(), key=lambda p: self.Order_(folders[p.Name]))
         variables = [dict(name=p.Name, folder=folders[p.Name], **self.Describe_(sample.Variables[p.Name]))
                      for p in inputs]
-        variables += [dict(name=name, folder=name, **self.Describe_(v))
+        variables += [dict(name=name, folder=self.Result_Folder_(name), **self.Describe_(v))
                       for name, v in sample.Variables.items() if not v['input']]
         history = sample.History
         return {
@@ -71,6 +71,15 @@ class Explorer_:
                     break
         return folders
 
+    def Result_Folder_(self, name):
+        """Website folder path of a result: moved by the config's website.results
+        (longest matching code path), e.g. Fleet.Finance.NPV -> Economics.Finance.Space.NPV."""
+        moves = self.Config.Tree['website'].get('results', {})
+        for path in sorted(moves, key=len, reverse=True):
+            if name.startswith(path + '.'):
+                return moves[path] + name[len(path):]
+        return name
+
     def Order_(self, folder):
         order = self.Config.Tree['website']['order']
         return next((i for i, prefix in enumerate(order) if folder == prefix or folder.startswith(prefix + '.')),
@@ -80,7 +89,7 @@ class Explorer_:
         """{folder path: label} for every folder on the website."""
         code = sample.Simulation.Folders_()
         labels = dict(code)
-        for folder in folders.values():
+        for folder in [*folders.values(), *(self.Result_Folder_(n) for n in sample.Variables)]:
             parts = folder.split('.')[:-1]
             for i in range(1, len(parts) + 1):
                 path = '.'.join(parts[:i])

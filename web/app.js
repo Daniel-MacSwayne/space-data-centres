@@ -98,8 +98,7 @@
     const v = VARS[name];
     if (!v) return `<strong>${label(name)}</strong>`;
     return `<strong style="color:${v.input ? '#1a7f37' : '#1f5fae'}">${v.label}</strong><p>${v.description || ''}</p>`
-      + `<p class="code">${v.input ? 'Input' : 'Result'}${v.unit ? ' · ' + v.unit : ''}`
-      + ` · code: <code>${name}</code></p>`;
+      + `<p class="code">${v.unit ? v.unit + ' · ' : ''}code: <code>${name}</code></p>`;
   }
 
   function infoButton(getName) {

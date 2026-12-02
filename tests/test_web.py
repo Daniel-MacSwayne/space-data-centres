@@ -39,6 +39,12 @@ def test_costs_shown_under_economics():
     assert folder['Operations.Launch_Insurance_Rate'] == 'Economics.Operations.Launch_Insurance_Rate'
     assert folder['Spacecraft.Solar_Panels.Area'] == 'Spacecraft.Solar_Panels.Area'
     assert cat['groups']['Economics.Unit_Costs'] == 'Unit costs'
+    # Money results sit together under Economics, space and ground side by side
+    assert folder['Fleet.Finance.Breakeven_Price'] == 'Economics.Finance.Space.Breakeven_Price'
+    assert folder['Ground_Data_Centre.Finance.Breakeven_Price'] == 'Economics.Finance.Ground.Breakeven_Price'
+    assert folder['Spacecraft.Mass'] == 'Spacecraft.Mass'
+    for path in {f.rsplit('.', 1)[0] for f in folder.values() if f.startswith('Economics.')}:
+        assert path in cat['groups'], path
     # Inputs come in website order: engineering first, then Economics
     tops = [p['folder'].split('.')[0] for p in cat['parameters']]
     assert tops.index('Economics') > tops.index('Fleet')

@@ -25,12 +25,12 @@ class Launch_Vehicle_(Component_):
         """Racks that fit in the payload bay by volume."""
         return np.floor(self.Packing_Fraction * self.Bay_Volume / self.Spacecraft.Compute_Racks.Rack.Volume)
 
-    @Output_('Spacecraft per launch (mass limit)', '', Basis='intensive')
+    @Output_('Max spacecraft per launch by mass limit', '', Basis='intensive')
     def Per_Launch_By_Mass(self):
         """0 means too heavy for one launch."""
         return np.floor(self.Payload / self.Spacecraft.Mass)
 
-    @Output_('Spacecraft per launch (volume limit)', '', Basis='intensive')
+    @Output_('Max spacecraft per launch by volume limit', '', Basis='intensive')
     def Per_Launch_By_Volume(self):
         """Racks per launch / racks per spacecraft."""
         return np.floor(self.Racks_Per_Launch / self.Spacecraft.Compute_Racks.Count)

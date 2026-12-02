@@ -32,9 +32,21 @@
 # Orbit assumption: dawn-dusk sun-synchronous LEO (~600 km), permanent
 # sunlight. Solar panels face the sun; radiators are edge-on to the sun.
 
-# Website folder labels and order (paths that are not config sections)
+# Website folders: labels and order of folders that are not config sections,
+# and where results are shown (code path: website folder). All the money
+# results sit together under Economics, space and ground side by side.
 website:
-  labels: {Economics: Economics, Economics.Unit_Costs: Unit costs}
+  labels: {Economics: Economics, Economics.Unit_Costs: Unit costs, Economics.Capital: Capital per spacecraft,
+    Economics.Costs: Costs over the simulation, Economics.Finance: Lifetime finance,
+    Economics.Breakdown: GPU-hour cost breakdown, Economics.Capital.Space: Space, Economics.Capital.Ground: Ground,
+    Economics.Costs.Space: Space, Economics.Costs.Ground: Ground, Economics.Finance.Space: Space,
+    Economics.Finance.Ground: Ground, Economics.Breakdown.Space: Space, Economics.Breakdown.Ground: Ground}
+  results: {Fleet.Capital: Economics.Capital.Space, Ground_Data_Centre.Capital: Economics.Capital.Ground,
+    Fleet.Costs: Economics.Costs.Space, Ground_Data_Centre.Costs: Economics.Costs.Ground,
+    Fleet.Finance: Economics.Finance.Space, Ground_Data_Centre.Finance: Economics.Finance.Ground,
+    Fleet.Breakdown: Economics.Breakdown.Space, Ground_Data_Centre.Breakdown: Economics.Breakdown.Ground,
+    Comparison: Economics.Comparison, Steady_State: Economics.Steady_State,
+    Scale_Efficiency: Economics.Scale_Efficiency}
   order: [Environment, Spacecraft, Launch_Vehicle, Deployment, Fleet, Economics.Unit_Costs, Economics.Operations,
     Economics.Scale_Efficiency, Economics.Market, Economics.Ground_Data_Centre]
 
