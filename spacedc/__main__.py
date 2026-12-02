@@ -12,7 +12,7 @@ print(f'Cost per GPU-hour in space: median {np.median(c):.2f} $, best {c.min():.
 print(f'Share of samples cheaper than the ground: {np.mean(g < 1):.1%}')
 
 plots.scatter(r, 'spacecraft.totals.cost', 'finance.space.cost_per_gpu_hour', per_x='GW',
-              colour='spacecraft.reliability.satellite_lifetime')
+              colour='spacecraft.reliability.mean_satellite_lifetime')
 plots.fan(r, 'space.cash', per='GW')
 plots.histogram(r, 'finance.comparison.cost_ratio', log=True)
 plt.show()

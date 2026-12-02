@@ -56,7 +56,7 @@ LEGACY_INPUTS = {
     'length_fairing_': 'launch.fairing_length',
     'packing_fairing_': 'launch.packing_fraction',
     'fraction_insurance_': 'economics.operations.launch_insurance_rate',
-    'lifetime_years_': 'spacecraft.reliability.satellite_lifetime',
+    'lifetime_years_': 'spacecraft.reliability.mean_satellite_lifetime',
     'utilisation_': 'economics.market.utilisation',
     'cost_operations_per_GW_year_': 'economics.operations.operations_cost',
     'decline_price_GPU_hour_per_year_': 'economics.market.price_decline',
@@ -224,7 +224,7 @@ def test_fixing_one_parameter_keeps_other_samples():
     a = run(n=50, seed=9)
     b = run(n=50, seed=9, overrides={'economics.market.price_multiple': {'value': 1.2}})
     assert np.array_equal(a.value('spacecraft.solar.area'), b.value('spacecraft.solar.area'))
-    assert np.array_equal(a.value('spacecraft.reliability.satellite_lifetime'), b.value('spacecraft.reliability.satellite_lifetime'))
+    assert np.array_equal(a.value('spacecraft.reliability.mean_satellite_lifetime'), b.value('spacecraft.reliability.mean_satellite_lifetime'))
 
 
 def test_every_result_has_a_label():
@@ -295,7 +295,7 @@ def test_steady_state_matches_long_run():
     """Once the constellation is full, the simulation's cost per GPU-hour in a
     late window approaches the steady-state figure."""
     r = run(n=300, seed=12, overrides={
-        'fleet.size': {'value': 200}, 'spacecraft.reliability.satellite_lifetime': {'value': 4},
+        'fleet.size': {'value': 200}, 'spacecraft.reliability.mean_satellite_lifetime': {'value': 4},
         'economics.scale_efficiency.manufacturing_learning_rate': {'value': 1.0},
         'economics.scale_efficiency.launch_learning_rate': {'value': 1.0},
         'deployment.launches_start': {'value': 1000}, 'deployment.launches_max': {'value': 1000}})

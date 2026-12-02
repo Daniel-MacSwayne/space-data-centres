@@ -55,7 +55,7 @@ class Ageing:
         # spread evenly over that range. A sub-batch with life L (months)
         # serves clip(L - a, 0, 1) of month a.
         rel = p.spacecraft.reliability
-        self.life_months = rel.satellite_lifetime * 12                 # nominal
+        self.life_months = rel.mean_satellite_lifetime * 12                 # nominal
         offsets = (np.arange(self.SPLIT) + 0.5) / self.SPLIT * 2 - 1    # e.g. -0.8 … 0.8
         spread = getattr(rel, 'lifetime_spread', 0.0)
         self.lives = ((1 + offsets[:, None] * np.atleast_1d(spread)[None, :])

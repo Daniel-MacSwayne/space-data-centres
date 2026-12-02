@@ -60,6 +60,8 @@
   }
 
   const withUnit = (label, unit) => (unit ? `${label} (${unit})` : label);
+  const unitOf = (name) => ((VARS[name] || {}).unit || '');
+  const unitHTML = (name) => (unitOf(name) ? ` <span class="unit">(${unitOf(name)})</span>` : '');
 
   // ==================================================================
   // Catalogue: parameters, variables, groups, normalisers, series
@@ -187,7 +189,7 @@
   function paramRow(p) {
     const error = paramError(p);
     const row = collapsible('param:' + p.name,
-      `<span class="name" title="${label(p.name)}">${label(p.name)}</span>`
+      `<span class="name" title="${withUnit(label(p.name), unitOf(p.name))}">${label(p.name)}${unitHTML(p.name)}</span>`
       + `<span class="count">${summaryText(p)}</span>`, 'param' + (error ? ' error' : ''));
     row.querySelector('summary').append(infoButton(p.name));
 
@@ -327,7 +329,7 @@
 
     const refresh = () => {
       const v = getValue();
-      button.textContent = v ? label(v) : '— none —';
+      button.textContent = v ? withUnit(label(v), unitOf(v)) : '— none —';
       button.title = v || '';
       button.classList.toggle('is-input', !!(VARS[v] || {}).input);
     };
@@ -401,6 +403,7 @@
         li.className = 'item ' + (v.input ? 'input' : 'result');
         li.innerHTML = `<span class="dot ${v.input ? 'input' : 'result'}"></span>`;
         li.append(v.label);
+        if (v.unit) li.insertAdjacentHTML('beforeend', unitHTML(name));
         li.title = v.description || '';
         li.addEventListener('click', (e) => { e.stopPropagation(); pick(name); });
         ul.append(li);
@@ -506,7 +509,7 @@
         const og = document.createElement('optgroup');
         og.label = CAT.series_groups[g] || g;
         for (const [name, meta] of items) {
-          og.append(Object.assign(new Option(meta.label, name), { title: meta.description || '' }));
+          og.append(Object.assign(new Option(withUnit(meta.label, meta.unit), name), { title: meta.description || '' }));
         }
         s.append(og);
       }
@@ -604,6 +607,9 @@
     const t0 = performance.now();
     try {
       lastRun = await py('simulate_run', overrides(), n, seed);
+      sampleCache.clear(); sensCache.clear(); current = null;
+      const note = document.getElementById('analysis-sample');
+      if (note) note.textContent = 'Click a point on a scatter plot to pick a sample, or start from the best case.';
     } catch (err) {
       setStatus(`Simulation failed: ${err.message}`, true);
       return;
@@ -848,13 +854,45 @@
     return div;
   }
 
-  async function showSample(index) {
-    openDetails(`Sample ${index}`);
-    const [s, sens] = await Promise.all([py('sample', index), py('sensitivity', index)]);
-    const v = s.values;
-    detailsBody.innerHTML = '';
+  // ------------------------------------------------------------------
+  // Analysis of one sample: each button draws one graph
+  // ------------------------------------------------------------------
 
-    // Key numbers
+  let current = null;          // {index, why}: the sample being analysed
+  let lastAnalysis = 'summary';
+  const sampleCache = new Map();
+  const getSample = (i) => {
+    if (!sampleCache.has(i)) sampleCache.set(i, py('sample', i));
+    return sampleCache.get(i);
+  };
+  const sensCache = new Map();
+  const getSens = (i) => {
+    if (!sensCache.has(i)) sensCache.set(i, py('sensitivity', i));
+    return sensCache.get(i);
+  };
+  const sampleNote = () => document.getElementById('analysis-sample');
+
+  async function ensureSample() {
+    if (current) return current.index;
+    const i = await py('cheapest');
+    if (i < 0) throw new Error('No valid sample.');
+    setCurrent(i, 'best case: lowest GPU-hour cost');
+    return i;
+  }
+  function setCurrent(index, why) {
+    current = { index, why };
+    sampleNote().innerHTML = `Analysing <strong>sample ${index}</strong> (${why}).`;
+  }
+  function noCost(v) {
+    if (Number.isFinite(v[TARGET()])) return false;
+    detailsBody.insertAdjacentHTML('beforeend', '<p class="hint">This sample has no valid GPU-hour '
+      + 'cost (no racks, or too heavy for one launch).</p>');
+    return true;
+  }
+
+  const ANALYSES = {
+    summary: { title: 'Key numbers', run: async (index) => {
+      const v = (await getSample(index)).values;
     const keys = ['finance.space.breakeven_price', 'finance.ground.breakeven_price',
                   'finance.comparison.breakeven_ratio', 'finance.space.price', TARGET(),
                   'steady_state.cost_per_gpu_hour', 'capital.space.spacecraft',
@@ -867,19 +905,17 @@
       + `${basisTag(k) ? ` <span class="basis">${basisTag(k)}</span>` : ''}</dt><dd>${fmt(v[k])}</dd>`);
     detailsBody.append(dl);
 
-    if (!Number.isFinite(v[TARGET()])) {
-      detailsBody.insertAdjacentHTML('beforeend', '<p class="hint">This sample has no valid GPU-hour '
-        + 'cost (no racks, or too heavy for one launch).</p>');
-    } else {
-      // Where the cost comes from
+    } },
+    breakdown: { title: 'GPU-hour cost breakdown', run: async (index) => {
+      const v = (await getSample(index)).values;
+      if (noCost(v)) return;
       const parts = ['compute', 'solar', 'thermal', 'structure', 'bus', 'launch', 'launch_insurance',
                      'in_orbit_insurance', 'ground_control']
         .map((k) => ({ k, v: v[`breakdown.space.${k}`] })).sort((a, b) => a.v - b.v);
       const names = { compute: 'Racks', solar: 'Solar panels', thermal: 'Radiators',
                       launch_insurance: 'Launch insurance', in_orbit_insurance: 'In-orbit insurance',
                       ground_control: 'Ground control' };
-      detailsBody.insertAdjacentHTML('beforeend', '<h3>Where the GPU-hour cost comes from</h3>'
-        + `<p class="hint">Space ${fmt(v[TARGET()])} $/GPU-h · ground ${fmt(v['finance.ground.cost_per_gpu_hour'])} $/GPU-h</p>`);
+      detailsBody.insertAdjacentHTML('beforeend', `<p class="hint">Space ${fmt(v[TARGET()])} $/GPU-h · ground ${fmt(v['finance.ground.cost_per_gpu_hour'])} $/GPU-h</p>`);
       const c1 = miniChart(230);
       detailsBody.append(c1);
       Plotly.newPlot(c1, [{ type: 'bar', orientation: 'h', marker: { color: BLUE },
@@ -890,9 +926,11 @@
           xaxis: { title: { text: 'Cost per GPU-hour ($/GPU-h)' }, gridcolor: '#e3e7eb', showline: true, linecolor: '#5f6b76' },
           yaxis: { automargin: true, showline: true, linecolor: '#5f6b76', tickfont: { color: OUTPUT_COLOUR } } }), MINI_CONFIG);
 
-      // Cash position over time
-      detailsBody.insertAdjacentHTML('beforeend', '<h3>Cash position over time</h3>'
-        + '<p class="hint">Starts at minus the capital cost; crosses zero at payback.</p>');
+    } },
+    cash: { title: 'Cash position over time', run: async (index) => {
+      const s = await getSample(index);
+      if (noCost(s.values)) return;
+      detailsBody.insertAdjacentHTML('beforeend', '<p class="hint">Starts at minus the capital cost; crosses zero at payback.</p>');
       const c2 = miniChart(200);
       detailsBody.append(c2);
       Plotly.newPlot(c2, [
@@ -904,10 +942,12 @@
         yaxis: { title: { text: 'Cash position ($)' }, exponentformat: 'power', gridcolor: '#e3e7eb',
                  zerolinecolor: '#5f6b76', showline: true, linecolor: '#5f6b76' } }), MINI_CONFIG);
 
-      // Sensitivity
+    } },
+    sensitivity: { title: 'Sensitivity: each input ±10 %', run: async (index) => {
+      const [s, sens] = await Promise.all([getSample(index), getSens(index)]);
+      if (noCost(s.values)) return;
       const rows = sens.slice(0, 12).reverse();
-      detailsBody.insertAdjacentHTML('beforeend', '<h3>What moves it: each input ±10 %</h3>'
-        + '<p class="hint">Change in GPU-hour cost when each input is moved down or up 10 %. '
+      detailsBody.insertAdjacentHTML('beforeend', '<p class="hint">Change in GPU-hour cost when each input is moved down or up 10 %. '
         + '<span style="color:#2e9e4f">Green bars lower the cost</span>, '
         + '<span style="color:#d1453b">red bars raise it</span>; hover to see which move. Longest bars are '
         + 'the bottlenecks. Moves stop at physical limits (e.g. a learning rate cannot exceed 1).</p>');
@@ -934,10 +974,9 @@
         xaxis: { title: { text: 'Change in cost per GPU-hour (%)' }, ticksuffix: '%', gridcolor: '#e3e7eb',
                  zeroline: true, zerolinecolor: '#5f6b76', showline: true, linecolor: '#5f6b76' },
         yaxis: { automargin: true, tickfont: { color: INPUT_COLOUR } } }), MINI_CONFIG);
-    }
-
-    // Every variable, in folders
-    detailsBody.insertAdjacentHTML('beforeend', '<h3>All values</h3>');
+    } },
+    values: { title: 'All values', run: async (index) => {
+      const v = (await getSample(index)).values;
     const nodes = new Map();
     for (const name of Object.keys(VARS)) {
       const parts = name.split('.');
@@ -961,10 +1000,27 @@
       tr.firstChild.append(infoButton(name));
       parent.table.append(tr);
     }
+    } },
+  };
+
+  async function showAnalysis(kind) {
+    lastAnalysis = kind;
+    const index = await ensureSample();
+    const a = ANALYSES[kind];
+    openDetails(`${a.title} · sample ${index}`);
+    if (PHONE) openSettings(false);
+    detailsBody.innerHTML = '';
+    detailsBody.insertAdjacentHTML('beforeend', `<p class="hint">Sample ${index} (${current.why}).</p>`);
+    await a.run(index);
   }
+  const showSample = (index, why = 'clicked') => {
+    setCurrent(index, why);
+    return showAnalysis(lastAnalysis === 'drivers' ? 'summary' : lastAnalysis);
+  };
 
   async function showDrivers() {
-    openDetails('What drives the GPU-hour cost');
+    lastAnalysis = 'drivers';
+    openDetails('What drives the GPU-hour cost · all samples');
     const d = await py('drivers');
     detailsBody.innerHTML = '';
     if (!d.r2) { detailsBody.innerHTML = '<p class="hint">Not enough valid samples.</p>'; return; }
@@ -1012,8 +1068,10 @@
     const i = await py('cheapest');
     if (i < 0) { setStatus('No valid sample.', true); return; }
     if (state.type === 'scatter' && lastScatter) drawScatterWith(shownIndex.indexOf(i));
-    showSample(i).catch(showError);
+    showSample(i, 'best case: lowest GPU-hour cost').catch(showError);
   });
+  document.querySelectorAll('[data-analysis]').forEach((b) => b.addEventListener('click',
+    () => showAnalysis(b.dataset.analysis).catch(showError)));
   document.getElementById('show-drivers').addEventListener('click', () => showDrivers().catch(showError));
 
   // ==================================================================

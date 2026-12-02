@@ -80,7 +80,7 @@ def apply_overrides(config, overrides):
     """Return a copy of the config with some parameters replaced.
 
     overrides: {'spacecraft.solar.area': {'range': [500, 5000], 'scale': 'log'}}
-               or {'spacecraft.reliability.satellite_lifetime': {'value': 5}}
+               or {'spacecraft.reliability.mean_satellite_lifetime': {'value': 5}}
     """
     config = copy.deepcopy(config)
     for name, spec in (overrides or {}).items():

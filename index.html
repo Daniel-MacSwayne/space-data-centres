@@ -48,8 +48,15 @@
 
     <details class="section" id="section-analysis">
       <summary>Analysis</summary>
-      <p class="hint">Click a point on a scatter plot to analyse that sample, or:</p>
-      <button id="analyse-cheapest" type="button" class="primary wide">Analyse cheapest GPU-hour</button>
+      <p class="hint" id="analysis-sample">Click a point on a scatter plot to pick a sample, or start from the best case.</p>
+      <h2>One sample</h2>
+      <button id="analyse-cheapest" type="button" class="primary wide">Best case GPU-hour</button>
+      <button data-analysis="summary" type="button" class="wide">Key numbers</button>
+      <button data-analysis="breakdown" type="button" class="wide">GPU-hour cost breakdown</button>
+      <button data-analysis="cash" type="button" class="wide">Cash position over time</button>
+      <button data-analysis="sensitivity" type="button" class="wide">Sensitivity (each input ±10 %)</button>
+      <button data-analysis="values" type="button" class="wide">All values</button>
+      <h2>All samples</h2>
       <button id="show-drivers" type="button" class="wide">What drives the cost?</button>
       <button id="export-points" type="button" class="wide">Export plotted data (.csv)</button>
     </details>

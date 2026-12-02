@@ -205,12 +205,14 @@ spacecraft:
       range: [0.1, 0.3]
   reliability:
     label: Reliability
-    satellite_lifetime:
-      label: Satellite Lifetime
+    mean_satellite_lifetime:
+      label: Mean Satellite Lifetime
       unit: yr
-      description: Service life of one satellite (and of the equivalent ground hardware). Separate from the simulation
-        duration; retired satellites are replaced.
-      range: [3, 10]
+      description: Average service life of a satellite (and of the equivalent ground hardware), sampled per Monte
+        Carlo sample. Separate from the simulation duration; retired satellites are replaced.
+      distribution: normal
+      range: [6.5, 1]
+      bounds: [1, .inf]
     spacecraft_loss_rate:
       label: Spacecraft loss rate
       unit: /yr
@@ -221,7 +223,7 @@ spacecraft:
     lifetime_spread:
       label: Satellite Lifetime spread
       unit: ''
-      description: Each satellite lives its Satellite Lifetime ± this fraction (uniform), so a generation retires
+      description: Each satellite lives the Mean Satellite Lifetime ± this fraction (uniform), so a generation retires
         gradually instead of all at once.
       value: 0.1
       bounds: [0, 0.5]
@@ -233,10 +235,8 @@ launch:
     unit: kg
     description: Mass Starship can carry to orbit.
     range: [100000, 200000]
-  fairing_diameter: {label: Fairing diameter, unit: m, description: Usable diameter of the payload bay., value: 8,
-    advanced: true}
-  fairing_length: {label: Fairing length, unit: m, description: Usable length of the payload bay., value: 17.2,
-    advanced: true}
+  fairing_diameter: {label: Fairing diameter, unit: m, description: Usable diameter of the payload bay., value: 8}
+  fairing_length: {label: Fairing length, unit: m, description: Usable length of the payload bay., value: 17.2}
   packing_fraction:
     label: Fairing packing fraction
     bounds: [0, 1]
@@ -396,8 +396,10 @@ economics:
     facility_cost:
       label: Facility cost
       unit: $/GW
-      description: Building, grid connection and cooling plant per GW of compute (excluding racks).
-      range: [8.0e9, 15.0e9]
+      description: Building, grid connection, power and cooling plant per GW of compute, excluding racks. A
+        complete 1 GW ground data centre costs about $35-80B; racks (Rack price x racks per GW) are about
+        $30-45B of that, leaving $5-35B for the facility.
+      range: [5.0e9, 35.0e9]
     electricity_price:
       label: Electricity price
       unit: $/kWh
