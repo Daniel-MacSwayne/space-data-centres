@@ -278,6 +278,9 @@ class Fleet_(Component_):
         monthly = self.Finance.Settle_()
         self.Costs = Space_Costs_(self.Finance)
         self.Breakdown = Space_Breakdown_(self.Finance, self.Spacecraft)
+        # The results that need the stored history, then free it (memory)
+        self.Built, self.Peak_In_Service, self.Time_To_90_Percent      # noqa: B018 (cached)
+        self.Launch_History = self.In_Service_History = None
         return monthly
 
     # ---- Helpers on the stored history ----

@@ -48,9 +48,8 @@
 
     <details class="section" id="section-analysis">
       <summary>Analysis</summary>
-      <p class="hint" id="analysis-sample">Double-click a point on a scatter plot to pick a sample, or start from the best case.</p>
+      <p class="hint" id="analysis-sample">Click a point on a scatter plot to pick a sample (double-click to open it), or use Best case on the plot.</p>
       <h2>One sample</h2>
-      <button id="analyse-cheapest" type="button" class="wide">Best case GPU-hour</button>
       <button data-analysis="breakdown" type="button" class="wide">GPU-hour cost breakdown</button>
       <button data-analysis="cash" type="button" class="wide">Cash position over time</button>
       <button data-analysis="sensitivity" type="button" class="wide">Sensitivity (each input ±10 %)</button>
@@ -88,6 +87,7 @@
 
     <div id="tab-explorer" class="tab">
       <div id="plot"></div>
+      <button id="best-case" type="button" title="Select the sample where space does best against the ground (lowest cost per GPU-hour ratio)">★ Best case</button>
       <section id="details" hidden>
         <header>
           <div><h2 id="details-title">Sample</h2><p id="details-sub" class="hint"></p></div>

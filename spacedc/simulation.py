@@ -92,4 +92,6 @@ class Simulation_(Component_):
                 self.History.Record_(None, 'Market', price)
                 self.History.Record_(None, 'Fleet.Finance', space)
                 self.History.Record_(None, 'Ground_Data_Centre.Finance', ground, ' (ground)')
+            self.Fleet.Finance.Free_()
+            self.Ground_Data_Centre.Finance.Free_()
             return Results_(self)

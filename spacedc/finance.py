@@ -105,6 +105,10 @@ class Finance_(Component_):
         return Finance_Month_(Capital=capital, Revenue=revenue, Operations=operations, Net_Cash=net,
                               Cash=cash, NPV=np.cumsum(discounted, axis=0))
 
+    def Free_(self):
+        """Drop the monthly ledgers once they are recorded (memory)."""
+        self.Monthly_Capital = self.Monthly_Operations = self.Monthly_Hours = self.Monthly_Priced_Hours = None
+
     @staticmethod
     def Payback_(cash):
         """Years until cumulative cash first turns ≥ 0 (interpolated in the month)."""

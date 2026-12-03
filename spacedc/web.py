@@ -4,6 +4,8 @@ The latest run is kept; plots then ask for the data they need. Everything
 returned is plain Python (dicts, lists, floats) so it converts cleanly to
 JavaScript.
 """
+import gc
+
 import numpy as np
 import yaml
 
@@ -114,6 +116,8 @@ class Explorer_:
 
     def Simulate_(self, overrides, n, seed):
         """Run with the interface's settings. Returns a short status."""
+        self.Results = self.Sorted = None          # free the last run before the next
+        gc.collect()
         inputs = self.Config.With_(overrides).Sample_(n=int(n), seed=int(seed))
         self.Results = Simulation_(inputs).Run_()
         self.Sorted = None
@@ -188,6 +192,13 @@ class Explorer_:
             found[name] = {'percentile': float(100 * (below + same / 2) / len(finite)),
                            'p10': float(np.percentile(finite, 10)), 'p90': float(np.percentile(finite, 90))}
         return found
+
+    def Best_(self):
+        """Index of the valid sample where space does best against the ground:
+        the lowest cost per GPU-hour ratio, space / ground."""
+        r = self.Results
+        ratio = np.where(r.Valid, r.Value_('Comparison.Cost_Ratio'), np.inf)
+        return int(np.argmin(ratio)) if np.isfinite(ratio.min()) else -1
 
     def Cheapest_(self):
         """Index of the valid sample with the lowest GPU-hour cost."""

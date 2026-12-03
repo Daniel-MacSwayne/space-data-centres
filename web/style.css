@@ -571,7 +571,7 @@ button.wide { width: 100%; margin-bottom: 6px; }
 .unit { color: var(--muted); font-weight: normal; font-size: 0.92em; }
 
 /* Analysis replaces the main figure */
-#tab-explorer { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+#tab-explorer { display: flex; flex-direction: column; flex: 1; min-height: 0; position: relative; }
 #tab-explorer[hidden] { display: none; }
 #details {
   flex: 1; min-height: 0; width: auto; border: none; background: none; padding: 0;
@@ -616,3 +616,12 @@ table.settings td.pos { width: 160px; }
 #details table.settings td { text-align: left; padding: 3px 8px; vertical-align: middle; }
 #details table.settings td.num { text-align: right; }
 #details table.settings tr.grp td { padding-top: 12px; }
+
+/* Best case button, on the plot */
+#best-case { position: absolute; top: 8px; left: 12px; z-index: 5; font: inherit; font-size: 12px; padding: 4px 10px;
+  cursor: pointer; border: 1px solid var(--border); border-radius: 6px; background: rgba(255,255,255,.9); }
+#best-case:hover { background: var(--chip-on); }
+#plot[hidden] ~ #best-case { display: none; }
+/* Position bars in All values: inputs green, results blue */
+.track { min-width: 120px; }
+tr.result .mark { background: var(--result); }

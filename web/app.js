@@ -568,6 +568,7 @@
     controls.forEach((f) => f());
     document.querySelectorAll('#plot-type button').forEach((b) =>
       b.setAttribute('aria-pressed', String(b.dataset.type === state.type)));
+    document.getElementById('best-case').hidden = state.type !== 'scatter';
     for (const t of ['scatter', 'fan', 'hist']) {
       document.getElementById(`controls-${t}`).hidden = state.type !== (t === 'hist' ? 'histogram' : t);
     }
@@ -602,13 +603,13 @@
     }
     const token = ++runToken;
     const n = Math.max(100, Math.round(parseNumber(samplesEl.value)) || 10000);
-    setStatus(`Simulating ${n.toLocaleString()} spacecraft month by month…`);
+    setStatus(`Simulating ${n.toLocaleString()} configurations month by month…`);
     const t0 = performance.now();
     try {
       lastRun = await py('Simulate_', overrides(), n, seed);
-      sampleCache.clear(); sensCache.clear(); current = null;
+      sampleCache.clear(); sensCache.clear(); pctCache.clear(); current = null;
       const note = document.getElementById('analysis-sample');
-      if (note) note.textContent = 'Double-click a point on a scatter plot to pick a sample, or start from the best case.';
+      if (note) note.textContent = 'Click a point on a scatter plot to pick a sample (double-click to open it), or use Best case on the plot.';
     } catch (err) {
       setStatus(`Simulation failed: ${err.message}`, true);
       return;
@@ -716,7 +717,7 @@
     // Ground reference on space finance plots
     if (!is3D) await addGroundReference(layout, token);
     lastScatter = { trace, layout };
-    drawScatterWith(null);
+    drawScatterWith(ringIndex());
     setStatus(`${runText()} · ${data.index.length.toLocaleString()} plotted`);
   }
 
@@ -742,6 +743,12 @@
                             showarrow: false, xanchor: 'right', yanchor: 'bottom',
                             font: { size: 12, color: '#5f6b76' } }];
   }
+
+  // The selected sample's position among the plotted points (null if not shown)
+  const ringIndex = () => {
+    const i = current ? shownIndex.indexOf(current.index) : -1;
+    return i >= 0 ? i : null;
+  };
 
   // Redraw the scatter with an optional ring round the selected point
   function drawScatterWith(i) {
@@ -888,9 +895,9 @@
 
   async function ensureSample() {
     if (current) return current.index;
-    const i = await py('Cheapest_');
+    const i = await py('Best_');
     if (i < 0) throw new Error('No valid sample.');
-    setCurrent(i, 'best case: lowest GPU-hour cost');
+    setCurrent(i, 'best case: lowest space / ground cost per GPU-hour');
     return i;
   }
   function setCurrent(index, why) {
@@ -1127,7 +1134,7 @@
     detailsEl.hidden = true;
     plotEl.hidden = false;
     markActive('');
-    if (lastScatter && state.type === 'scatter') drawScatterWith(null);
+    if (lastScatter && state.type === 'scatter') drawScatterWith(ringIndex());
     requestAnimationFrame(() => Plotly.Plots.resize(plotEl));
   });
 
@@ -1136,8 +1143,8 @@
   function attachClick() {
     if (clickAttached || !plotEl.on) return;
     clickAttached = true;
-    // A sample opens on a double-click on its point (two clicks on the same
-    // point within 400 ms), so single clicks and drags only move the view
+    // One click selects a point (ring, and it becomes the analysed sample);
+    // a second click on the same point within 400 ms opens its analysis
     let last = { i: -1, t: 0 };
     plotEl.on('plotly_click', (e) => {
       if (state.type !== 'scatter') return;
@@ -1147,18 +1154,22 @@
       const now = performance.now();
       const double = last.i === i && now - last.t < 400;
       last = double ? { i: -1, t: 0 } : { i, t: now };
-      if (!double) return;
       // Redraw after Plotly has finished handling the click (3D needs this)
-      setTimeout(() => { drawScatterWith(i); showSample(shownIndex[i]).catch(showError); }, 0);
+      setTimeout(() => {
+        setCurrent(shownIndex[i], 'clicked');
+        drawScatterWith(i);
+        if (double) showSample(shownIndex[i]).catch(showError);
+      }, 0);
     });
   }
   const showError = (err) => setStatus(err.message, true);
 
-  document.getElementById('analyse-cheapest').addEventListener('click', async () => {
-    const i = await py('Cheapest_');
+  // Best case: select the sample where space does best against the ground
+  document.getElementById('best-case').addEventListener('click', async () => {
+    const i = await py('Best_');
     if (i < 0) { setStatus('No valid sample.', true); return; }
-    if (state.type === 'scatter' && lastScatter) drawScatterWith(shownIndex.indexOf(i));
-    showSample(i, 'best case: lowest GPU-hour cost').catch(showError);
+    setCurrent(i, 'best case: lowest space / ground cost per GPU-hour');
+    if (state.type === 'scatter' && lastScatter) drawScatterWith(ringIndex());
   });
   document.querySelectorAll('[data-analysis]').forEach((b) => b.addEventListener('click',
     () => showAnalysis(b.dataset.analysis).catch(showError)));
